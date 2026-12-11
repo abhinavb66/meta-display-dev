@@ -68,6 +68,7 @@
 </div>
 <script type="module">
   import { readSetup, clearSetup } from './setup.mjs';
+  import { startLive } from './live.mjs';
   import { startPolling, fetchStates, fetchHistory, callService, AuthError } from './hass.mjs';
   import cfg from './config.mjs';
   import { rooms, plants, tvs, catTimer, problems, confirmGate, waterForecast, sparkPath, seriesStats } from './views.mjs';
@@ -149,11 +150,26 @@
     };
     const offline = () => !isDead && status(last ? `Offline · updated ${Math.round((Date.now() - last) / 1000)}s ago` : 'Offline · never connected');
     let isOffline = false;
-    stop = startPolling(creds, {
+    const cbs = {
       onStates: (m, at) => onStates(m, at, pollSeq),
       onError: () => { if (pollSeq < applied) return; isOffline = true; if (!flash) offline(); },
       onAuthError: dead,
-    }, { fetchFn: (...a) => { pollSeq = ++seq; return fetch(...a); } });
+    };
+    const poll = () => startPolling(creds, cbs, { fetchFn: (...a) => { pollSeq = ++seq; return fetch(...a); } });
+    if (cfg.live) {
+      // live pushes carry no request id: take a fresh sequence number per delivery. After 3 failures in a row with no states ever, fall back to polling.
+      let fails = 0, gotStates = false;
+      stop = startLive(creds, {
+        onStates: (m, at) => { gotStates = true; fails = 0; pollSeq = ++seq; cbs.onStates(m, at); },
+        onError: (e) => {
+          if (!gotStates && ++fails >= 3) {
+            stop(); stop = poll(); flashMsg('Live unavailable — polling'); return;
+          }
+          pollSeq = ++seq; cbs.onError(e);
+        },
+        onAuthError: dead,
+      });
+    } else stop = poll();
     // Keep the "Xs ago" fresh.
     setInterval(() => { if (!flash && !isDead) (isOffline ? offline() : showStatus()); }, 1000);
 

@@ -72,6 +72,10 @@ Run the tests:
 node --test ha/test/
 ```
 
+## Live mode (experimental)
+
+Set `live: true` in `ha/config.mjs` to use the HA WebSocket instead of polling. It stays off until the on-device spike confirms WebSockets work on the glasses (the `WebSocket:` line in the footer is that probe).
+
 ## Rotate the token
 
 If the URL leaks:
