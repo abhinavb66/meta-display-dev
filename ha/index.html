@@ -77,18 +77,17 @@
     const dead = () => { isDead = true; clearSetup(localStorage); stop?.(); $('app').hidden = true; $('setupMsg').textContent = 'Token rejected'; $('setup').hidden = false; };
 
     // Watering forecast: history is fetched hourly (not on the 5 s poll) and kept in memory; failures other than 401 are silent.
-    const forecasts = new Map();
+    let history = new Map();
     let histAt = 0;
     const loadHistory = async () => {
       if (isDead) return;
       histAt = Date.now();
       try {
-        const h = await fetchHistory(creds, cfg.plants.map((p) => p.moisture), new Date(Date.now() - 4 * 864e5));
-        forecasts.clear();
-        for (const p of cfg.plants) forecasts.set(p.name, waterForecast(h.get(p.moisture) ?? [], p.low, Date.now()));
+        history = await fetchHistory(creds, cfg.plants.map((p) => p.moisture), new Date(Date.now() - 4 * 864e5));
         render();
       } catch (err) {
         if (err instanceof AuthError) dead();
+        else histAt = Date.now() - 55 * 60e3; // retry in ~5 min
       }
     };
     loadHistory();
@@ -103,8 +102,11 @@
       const now = new Date();
       $('rooms').replaceChildren(...rooms(states, cfg).map((r) => card(r.name, `${r.temp} ${r.humidity}`)));
       $('plants').replaceChildren(...plants(states, cfg).map((p) => {
-        const d = p.label === 'OK' || p.label === 'Water soon' ? forecasts.get(p.name) : null;
-        const fc = d == null ? '' : ` · water in ${d < 1 ? '~<1' : '~' + Math.round(d)}d`;
+        const cp = cfg.plants.find((c) => c.name === p.name);
+        // Append the live reading: history only holds changes, so its last point can be hours old.
+        const d = p.pct !== null && (p.label === 'OK' || p.label === 'Water soon') && history.get(cp.moisture)
+          ? waterForecast([...history.get(cp.moisture), { t: now, v: p.pct }], cp.low, now.getTime()) : null;
+        const fc = d == null ? '' : d < 1 ? ' · water today' : ` · water in ~${Math.round(d)}d`;
         return card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}${fc}`, p.label === 'Water now' ? 'warn' : '');
       }));
       $('tvs').replaceChildren(...tvs(states, cfg).map((t) => card(t.name, t.on ? (t.title ?? 'On') : 'Off')));

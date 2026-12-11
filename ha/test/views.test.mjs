@@ -182,3 +182,13 @@ test('waterForecast: flat, too few, too short give null', () => {
 test('waterForecast: already below low gives 0', () => {
   assert.equal(waterForecast(series([48, 30], [24, 25], [0, 15]), 20, NOW), 0);
 });
+
+test('waterForecast: live point appended to a stale series shortens the forecast', () => {
+  const stale = series([82, 59], [58, 56], [34, 53], [10, 50]);
+  const live = [...stale, { t: new Date(NOW), v: 46 }];
+  assert.ok(waterForecast(live, 20, NOW) < waterForecast(stale, 20, NOW));
+});
+test('waterForecast: live value 20 above the last point is a watering, gives null', () => {
+  const stale = series([48, 50], [24, 47], [10, 44]);
+  assert.equal(waterForecast([...stale, { t: new Date(NOW), v: 64 }], 20, NOW), null);
+});
