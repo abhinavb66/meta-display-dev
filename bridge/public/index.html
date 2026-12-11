@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude</title>
+<style>
+  /* Additive-light display: black adds no light, so keep the canvas black and use bounded surfaces. */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; inline-size: 100%; block-size: 100%; background: #000; color: #fff;
+    font: 24px/1.3 system-ui, sans-serif; overflow: hidden; }
+  main { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; block-size: 100%; padding: 20px; }
+  #status { color: #aeaeb2; font-size: 0.8em; }
+  #status.off { color: #ff9f0a; }
+  #log { overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; min-block-size: 0; }
+  .ev { overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; flex: none; }
+  .you { color: #8e8e93; }
+  .tool { background: #1c1c1e; border-radius: 16px; padding: 8px 16px; font-size: 0.85em; }
+  .error { color: #ff9f0a; }
+  .result { color: #30d158; }
+  .row { display: flex; gap: 12px; align-items: stretch; }
+  textarea { flex: 1; min-inline-size: 0; block-size: 3.2em; resize: none; font: inherit; color: #fff;
+    background: #1c1c1e; border: 3px solid transparent; border-radius: 16px; padding: 8px 14px; }
+  button { font: inherit; color: #fff; background: #2c2c2e; border: 3px solid transparent;
+    border-radius: 999px; padding: 10px 26px; }
+  button:disabled { color: #636366; }
+  /* Glasses move focus with directional navigation; the focused control must be obvious. */
+  button:focus-visible, button:focus, textarea:focus { outline: none; border-color: #fff; background: #3a3a3c; }
+  #stop { inline-size: 100%; }
+  #ask { position: fixed; inset: 0; background: #000; padding: 20px; display: grid;
+    grid-template-rows: auto 1fr auto auto; gap: 12px; }
+  #ask h2 { margin: 0; font-size: 1.1em; }
+  #sum { align-self: start; max-block-size: 100%; overflow-y: auto; overflow-wrap: anywhere; white-space: pre-wrap; background: #1c1c1e;
+    border-radius: 16px; padding: 12px 16px; }
+  #cut { margin: 0; color: #ff9f0a; }
+  #sum:focus { outline: none; border: 2px solid #fff; }
+  #ask .row button { flex: 1; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="status" aria-live="polite">Ready</div>
+  <div id="log"></div>
+  <div id="bottom">
+    <div class="row" id="idle">
+      <textarea id="msg" aria-label="Message"></textarea>
+      <button id="send">Send</button>
+    </div>
+    <button id="stop" hidden>Stop</button>
+  </div>
+</main>
+<div id="ask" hidden role="alertdialog" aria-labelledby="tool">
+  <h2 id="tool"></h2>
+  <div id="sum" tabindex="0"></div>
+  <p id="cut" hidden>Cut off — scroll to read, or Deny</p>
+  <div class="row"><button id="allow">Allow</button><button id="deny">Deny</button></div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const MAX_SHOWN = 12; // overflow is clipped from the top; this just bounds the DOM
+  let since = 0, fails = 0, busy = false, pendingId = null;
+  const shown = [];
+
+  const post = (path, body) => fetch(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
+
+  function render(s) {
+    for (const e of s.events) {
+      since = Math.max(since, e.id);
+      const d = document.createElement('div');
+      d.className = 'ev ' + e.kind;
+      d.textContent = e.text; // untrusted: never innerHTML
+      $('log').append(d);
+      shown.push(d);
+      if (shown.length > MAX_SHOWN) shown.shift().remove();
+    }
+    const wasBusy = busy;
+    busy = s.busy;
+    $('status').textContent = busy ? 'Working…' : 'Ready';
+    $('status').className = '';
+    $('idle').hidden = busy;
+    $('stop').hidden = !busy;
+    $('send').disabled = busy;
+    if (busy !== wasBusy && !s.pending) (busy ? $('stop') : $('msg')).focus();
+
+    const p = s.pending;
+    $('ask').hidden = !p;
+    document.querySelector('main').inert = !!p; // keep hidden controls unreachable behind the overlay
+    if (p && p.id !== pendingId) {
+      $('tool').textContent = p.tool;
+      $('sum').textContent = p.summary;
+      $('sum').scrollTop = 0;
+      $('cut').hidden = $('sum').scrollHeight <= $('sum').clientHeight;
+      $('deny').focus(); // safe default under directional nav
+    } else if (!p && pendingId) {
+      (busy ? $('stop') : $('msg')).focus();
+    }
+    pendingId = p ? p.id : null;
+  }
+
+  async function poll() {
+    try {
+      const r = await fetch('state?since=' + since);
+      if (!r.ok) throw new Error(r.status);
+      fails = 0;
+      render(await r.json());
+    } catch {
+      if (++fails >= 3) { $('status').textContent = 'Offline'; $('status').className = 'off'; }
+    }
+    setTimeout(poll, 1500);
+  }
+
+  $('send').onclick = async () => {
+    const text = $('msg').value.trim();
+    if (!text || busy) return;
+    $('msg').value = '';
+    try { await post('prompt', { text }); } catch {}
+  };
+  $('stop').onclick = () => post('stop').catch(() => {});
+  const decide = (allow) => () => post('decide', { id: pendingId, allow }).catch(() => {});
+  $('allow').onclick = decide(true);
+  $('deny').onclick = decide(false);
+  poll();
+</script>
+</body>
+</html>

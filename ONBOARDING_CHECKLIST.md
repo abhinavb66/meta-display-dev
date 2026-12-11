@@ -32,6 +32,9 @@ Web Apps run in the browser on the Ray-Ban Display glasses. They can't use the g
 - [ ] Optional: a [Meta Wearables app manifest](https://wearables.developer.meta.com/docs/develop/webapps/build/app-icons/) sets the app's icon on the glasses. A favicon doesn't.
 - Docs: [Setup](https://wearables.developer.meta.com/docs/develop/webapps/setup/) · [Build](https://wearables.developer.meta.com/docs/develop/webapps/build/overview/) · [Test](https://wearables.developer.meta.com/docs/develop/webapps/test/) · [Release channels](https://wearables.developer.meta.com/docs/develop/webapps/set-up-release-channels/). Ask the Wearables MCP with `search_webapps_docs`.
 
+## Claude Code bridge
+- [ ] Optional: drive Claude Code on this laptop from the glasses. Setup and security notes are in [`bridge/README.md`](bridge/README.md).
+
 ## Later: native iOS (needs a Mac)
 - Xcode 26.4 needs macOS Tahoe 26.2 or later. Every Apple Silicon Mac (M1 or newer) runs it; Intel Macs, including every Intel Mac mini, mostly don't.
 - An iPhone on iOS 17.2 or later, an Apple ID for signing (a paid account only for TestFlight or sharing), then the [iOS integration guide](https://wearables.developer.meta.com/docs/develop/dat/build-integration-ios/).
