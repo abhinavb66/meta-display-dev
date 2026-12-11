@@ -1,6 +1,6 @@
 const num = (states, id) => {
   const s = states.get(id)?.state;
-  const n = s == null || s === '' ? NaN : Number(s);
+  const n = s == null || String(s).trim() === '' ? NaN : Number(s);
   return Number.isFinite(n) ? n : null;
 };
 
@@ -26,7 +26,7 @@ export const catTimer = (states, cfg, now = Date.now()) => {
   const e = states.get(cfg.timers[0]);
   if (e?.state !== 'active') return null;
   const ms = Date.parse(e.attributes?.finishes_at);
-  return Number.isNaN(ms) ? null : `${Math.max(0, Math.ceil((ms - now) / 60000))} min left`;
+  return Number.isNaN(ms) || ms <= now ? null : `${Math.ceil((ms - now) / 60000)} min left`;
 };
 
 // shortcut: uses the glasses' local time zone, not HA's; fine while both are in the same zone. Upgrade: read time_zone from /api/config.
@@ -57,8 +57,13 @@ export const problems = (states, cfg, now) => {
   const plant = plants(states, cfg).filter((p) => p.label === 'Water now')
     .map((p) => ({ kind: 'plant', text: `Water the ${p.name} (${p.pct}%)` }));
   const name = (e) => e.attributes?.friendly_name || e.entity_id;
-  const battery = all.filter((e) => e.attributes?.device_class === 'battery' && num(states, e.entity_id) < 20 && num(states, e.entity_id) !== null)
-    .map((e) => ({ kind: 'battery', text: `${name(e).replace(/\s*battery$/i, '')} battery ${num(states, e.entity_id)}%` }));
+  const battery = all.flatMap((e) => {
+    if (e.attributes?.device_class !== 'battery') return [];
+    const v = num(states, e.entity_id);
+    if (v === null || v >= 20) return [];
+    const n = name(e);
+    return [{ kind: 'battery', text: `${n.replace(/\s*battery$/i, '') || n} battery ${v}%` }];
+  });
   for (const e of all) {
     if (e.state === 'unavailable' && !e.entity_id.startsWith('automation.') && !(cfg.ignoreUnavailable ?? []).includes(e.entity_id)) {
       offline.push({ kind: 'offline', text: `${name(e)} offline` });

@@ -133,3 +133,30 @@ test('confirm gate: different key resets', () => {
   assert.equal(gate('b'), false);
   assert.equal(gate('a'), false);
 });
+
+test('battery named just Battery falls back to the name', () => {
+  const s = mk({ ...okAutos(), 'sensor.b': { state: '12', attributes: { device_class: 'battery', friendly_name: 'Battery' } } });
+  assert.deepEqual(problems(s, cfg, D(9, 9)), [{ kind: 'battery', text: 'Battery battery 12%' }]);
+});
+
+test('whitespace-only state is not a number', () => {
+  assert.deepEqual(plants(mk({ 'sensor.calthea_soil_moisture': '  ' }), cfg)[0], { name: 'Calathea', pct: null, label: '—' });
+});
+
+test('expired active timer is hidden', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const s = mk({ 'timer.cat_cartons': { state: 'active', attributes: { finishes_at: '2026-12-10T11:59:00Z' } } });
+  assert.equal(catTimer(s, cfg, now), null);
+});
+
+test('plant thresholds at exactly 20 and 30', () => {
+  const label = (v) => plants(mk({ 'sensor.calthea_soil_moisture': v }), cfg)[0].label;
+  assert.equal(label('20'), 'Water soon');
+  assert.equal(label('30'), 'OK');
+});
+
+test('weekday-only slot is not due on Saturday morning', () => {
+  const c = { ...cfg, plants: [], watch: [{ id: 'x', name: 'Wk', slots: [{ at: '05:30', days: [1, 2, 3, 4, 5] }], graceMin: 15 }] };
+  const s = mk(Object.fromEntries([auto('w', 'x', D(11, 5, 30))])); // Fri Dec 11 2026
+  assert.deepEqual(problems(s, c, D(12, 6)), []);
+});
