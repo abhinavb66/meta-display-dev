@@ -19,9 +19,9 @@ Still to do on the HA box. These are tracked in the private home-assistant repo:
 
 ## Setup (once)
 
-1. In HA go to Settings, then People, and add a user called `glasses`. Do **not** make it an administrator.
+1. In HA go to Settings, then People, then Add person. Name it `glasses`. Switch on "Allow person to login", set a username and password, and store the password in a password manager. Leave "Administrator" off.
 2. Log in as `glasses`. Go to Profile, then Security, then Long-lived access tokens, and create one. Copy it now, HA shows it only once.
-3. Build the app URL. The HA address must be `https://`. This PowerShell line URL-encodes it (placeholder values, swap in your own):
+3. Build the app URL. The HA address must be `https://` (or `http://127.0.0.1` for the local mock). This PowerShell line URL-encodes it (placeholder values, swap in your own):
 
 ```powershell
 $ha = [uri]::EscapeDataString('https://homeassistant.<tailnet>.ts.net')
@@ -79,7 +79,7 @@ If the URL leaks:
 2. Create a new one and build a new URL (Setup, steps 2 and 3).
 3. Paste it into the Meta AI app again (Setup, step 4).
 
-Once the old token is gone, HA answers 401. The app then shows `Token rejected` and clears the copy it stored.
+Once the old token is gone, HA answers 401. On its next poll the app notices, `Token rejected` and clears the copy it stored.
 
 ## Security model
 
