@@ -1,0 +1,6 @@
+[
+  {"entity_id":"light.living_room","state":"on","attributes":{"friendly_name":"Living Room"},"last_changed":"2026-12-10T08:00:00+00:00"},
+  {"entity_id":"light.kitchen","state":"off","attributes":{"friendly_name":"Kitchen"},"last_changed":"2026-12-10T07:30:00+00:00"},
+  {"entity_id":"switch.fan","state":"off","attributes":{"friendly_name":"Fan"},"last_changed":"2026-12-09T22:10:00+00:00"},
+  {"entity_id":"sensor.temperature","state":"21.5","attributes":{"friendly_name":"Temperature","unit_of_measurement":"°C"},"last_changed":"2026-12-10T08:05:00+00:00"}
+]

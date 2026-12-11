@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant</title>
+<style>
+  /* Additive-light display: black adds no light, so keep the canvas black and use bounded surfaces. */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; inline-size: 100%; block-size: 100%; background: #000; color: #fff;
+    font: 28px/1.3 system-ui, sans-serif; overflow: hidden; }
+  main { display: grid; align-content: center; gap: 16px; block-size: 100%; padding: 24px; }
+  h1 { margin: 0; font-size: 1.2em; }
+  #status { padding: 24px 32px; border-radius: 24px; background: #1c1c1e; }
+  #probe, #help { color: #aeaeb2; font-size: 0.8em; }
+  /* Glasses move focus with directional navigation; the focused control must be obvious. */
+  button:focus-visible, button:focus { outline: none; border-color: #fff; background: #3a3a3c; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Home Assistant</h1>
+  <div id="status" aria-live="polite">Connecting…</div>
+  <div id="probe"></div>
+  <div id="help" hidden>Open this app from the URL with #url=…&amp;token=… once.</div>
+</main>
+<script type="module">
+  import { readSetup, clearSetup } from './setup.mjs';
+  import { startPolling } from './hass.mjs';
+
+  const $ = (id) => document.getElementById(id);
+  const status = (t) => { $('status').textContent = t; };
+  const creds = readSetup(window.location, localStorage, (u) => history.replaceState(null, '', u));
+
+  if (!creds) {
+    status('Not set up');
+    $('help').hidden = false;
+  } else {
+    let last = null;
+    const offline = () => status(`Offline · updated ${last ? Math.round((Date.now() - last) / 1000) : '?'}s ago`);
+    startPolling(creds, {
+      onStates: (map, at) => { last = at; status(`Connected · ${map.size} entities`); },
+      onError: offline,
+      onAuthError: () => { clearSetup(localStorage); status('Token rejected'); },
+    });
+    // Keep the "Xs ago" fresh while offline.
+    setInterval(() => { if ($('status').textContent.startsWith('Offline')) offline(); }, 1000);
+
+    // Spike probe: can this webview open a WebSocket to HA?
+    $('probe').textContent = 'WebSocket: …';
+    try {
+      const ws = new WebSocket(creds.url.replace(/^http/, 'ws') + '/api/websocket');
+      const done = (t) => { $('probe').textContent = t; ws.close(); };
+      ws.onmessage = (e) => {
+        let ok = false;
+        try { ok = JSON.parse(e.data).type === 'auth_required'; } catch {}
+        done(ok ? 'WebSocket: ok' : 'WebSocket: failed');
+      };
+      ws.onerror = () => done('WebSocket: failed');
+      setTimeout(() => { if ($('probe').textContent.endsWith('…')) done('WebSocket: failed'); }, 8000);
+    } catch {
+      $('probe').textContent = 'WebSocket: failed';
+    }
+  }
+</script>
+</body>
+</html>
