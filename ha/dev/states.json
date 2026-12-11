@@ -2,5 +2,15 @@
   {"entity_id":"light.living_room","state":"on","attributes":{"friendly_name":"Living Room"},"last_changed":"2026-12-10T08:00:00+00:00"},
   {"entity_id":"light.kitchen","state":"off","attributes":{"friendly_name":"Kitchen"},"last_changed":"2026-12-10T07:30:00+00:00"},
   {"entity_id":"switch.fan","state":"off","attributes":{"friendly_name":"Fan"},"last_changed":"2026-12-09T22:10:00+00:00"},
-  {"entity_id":"sensor.temperature","state":"21.5","attributes":{"friendly_name":"Temperature","unit_of_measurement":"°C"},"last_changed":"2026-12-10T08:05:00+00:00"}
+  {"entity_id":"sensor.temperature","state":"21.5","attributes":{"friendly_name":"Temperature","unit_of_measurement":"°C"},"last_changed":"2026-12-10T08:05:00+00:00"},
+  {"entity_id":"sensor.zbeacon_th01_temperature","state":"72.4","attributes":{"friendly_name":"Bedroom temperature","unit_of_measurement":"°F"},"last_changed":"2026-12-10T08:10:00+00:00"},
+  {"entity_id":"sensor.zbeacon_th01_humidity","state":"47.6","attributes":{"friendly_name":"Bedroom humidity","unit_of_measurement":"%"},"last_changed":"2026-12-10T08:10:00+00:00"},
+  {"entity_id":"sensor.zbeacon_th02_temperature","state":"73.46","attributes":{"friendly_name":"Living room temperature","unit_of_measurement":"°F"},"last_changed":"2026-12-10T08:10:00+00:00"},
+  {"entity_id":"sensor.zbeacon_th02_humidity","state":"52","attributes":{"friendly_name":"Living room humidity","unit_of_measurement":"%"},"last_changed":"2026-12-10T08:10:00+00:00"},
+  {"entity_id":"sensor.calthea_soil_moisture","state":"15","attributes":{"friendly_name":"Calathea soil moisture","unit_of_measurement":"%"},"last_changed":"2026-12-10T08:00:00+00:00"},
+  {"entity_id":"sensor.pothos_soil_moisture","state":"58","attributes":{"friendly_name":"Pothos soil moisture","unit_of_measurement":"%"},"last_changed":"2026-12-10T08:00:00+00:00"},
+  {"entity_id":"light.living_room_basil_light","state":"on","attributes":{"friendly_name":"Basil light"},"last_changed":"2026-12-10T06:00:00+00:00"},
+  {"entity_id":"media_player.bedroom_roku","state":"standby","attributes":{"friendly_name":"Bedroom Roku"},"last_changed":"2026-12-10T01:00:00+00:00"},
+  {"entity_id":"media_player.living_room_tv","state":"playing","attributes":{"friendly_name":"Living room TV","media_title":"Severance"},"last_changed":"2026-12-10T07:45:00+00:00"},
+  {"entity_id":"timer.cat_cartons","state":"idle","attributes":{"friendly_name":"Cat cartons"},"last_changed":"2026-12-10T07:00:00+00:00"}
 ]
