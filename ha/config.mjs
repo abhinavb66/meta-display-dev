@@ -13,4 +13,10 @@ export default {
     { name: 'Living room', entity: 'media_player.living_room_tv' },
   ],
   timers: ['timer.cat_cartons'],
+  watch: [
+    { id: 'youtube_wakeup_start', name: 'Morning cat TV', graceMin: 15, slots: [{ at: '05:30', days: [1, 2, 3, 4, 5] }, { at: '08:00', days: [0, 6] }] },
+    { id: '1793673858789', name: 'Basil light on', graceMin: 15, slots: [{ at: '07:00', days: [0, 1, 2, 3, 4, 5, 6] }] },
+    { id: '1793673917649', name: 'Basil light off', graceMin: 15, slots: [{ at: '19:00', days: [0, 1, 2, 3, 4, 5, 6] }] },
+  ],
+  ignoreUnavailable: ['switch.living_room_basil_light'],
 };

@@ -41,3 +41,70 @@ test('cat timer active vs idle', () => {
   assert.equal(catTimer(mk({ 'timer.cat_cartons': 'idle' }), cfg, now), null);
   assert.equal(catTimer(mk({}), cfg, now), null);
 });
+
+// --- problems ---
+import { problems, lastDueSlot } from '../views.mjs';
+
+const D = (d, h, m = 0) => new Date(2026, 11, d, h, m); // Dec 9 2026 = Wednesday, local time
+const auto = (slug, id, last) => [`automation.${slug}`, { state: 'on', attributes: { id, friendly_name: slug, last_triggered: last && last.toISOString() } }];
+const okAutos = (over = {}) => ({
+  ...Object.fromEntries([
+    auto('cat', 'youtube_wakeup_start', D(9, 5, 30)),
+    auto('on', '1793673858789', D(9, 7)),
+    auto('off', '1793673917649', D(8, 19)),
+  ]),
+  ...over,
+});
+
+test('weekend-only time not expected on Wednesday', () => {
+  assert.deepEqual(problems(mk(okAutos()), cfg, D(9, 9)), []);
+});
+
+test('missed weekday run flagged', () => {
+  const s = mk(okAutos(Object.fromEntries([auto('cat', 'youtube_wakeup_start', D(8, 5, 30))])));
+  assert.deepEqual(problems(s, cfg, D(9, 9)), [{ kind: 'missed', text: "Morning cat TV didn't run" }]);
+});
+
+test('grace window', () => {
+  const s = mk(okAutos(Object.fromEntries([auto('cat', 'youtube_wakeup_start', D(8, 5, 30))])));
+  assert.deepEqual(problems(s, cfg, D(9, 5, 40)).filter((p) => p.kind === 'missed' && /cat/.test(p.text)), []);
+});
+
+test("yesterday's slot counts after midnight", () => {
+  const c = { ...cfg, watch: [{ id: 'x', name: 'Night', slots: [{ at: '23:00', days: [0, 1, 2, 3, 4, 5, 6] }], graceMin: 15 }], plants: [] };
+  const s = mk(Object.fromEntries([auto('n', 'x', new Date(2026, 11, 8, 22, 59))]));
+  assert.deepEqual(problems(s, c, new Date(2026, 11, 10, 0, 30)), [{ kind: 'missed', text: "Night didn't run" }]);
+  assert.equal(lastDueSlot(c.watch[0].slots, new Date(2026, 11, 10, 0, 30), 15).getTime(), D(9, 23).getTime());
+});
+
+test('never-triggered automation is missed', () => {
+  const s = mk(okAutos(Object.fromEntries([auto('cat', 'youtube_wakeup_start', null)])));
+  assert.equal(problems(s, cfg, D(9, 9))[0].text, "Morning cat TV didn't run");
+});
+
+test('low battery', () => {
+  const s = mk({ ...okAutos(), 'sensor.k': { state: '12', attributes: { device_class: 'battery', friendly_name: 'Key' } }, 'sensor.ok': { state: '80', attributes: { device_class: 'battery' } } });
+  assert.deepEqual(problems(s, cfg, D(9, 9)), [{ kind: 'battery', text: 'Key battery 12%' }]);
+});
+
+test('offline list skips ignored, unknown and automations', () => {
+  const s = mk({
+    ...okAutos(),
+    'switch.living_room_basil_light': 'unavailable',
+    'sensor.x': { state: 'unavailable', attributes: { friendly_name: 'Door' } },
+    'sensor.y': 'unknown',
+    'automation.z': 'unavailable',
+  });
+  assert.deepEqual(problems(s, cfg, D(9, 9)), [{ kind: 'offline', text: 'Door offline' }]);
+});
+
+test('plant Water now becomes a problem', () => {
+  const s = mk({ ...okAutos(), 'sensor.calthea_soil_moisture': '15' });
+  assert.deepEqual(problems(s, cfg, D(9, 9)), [{ kind: 'plant', text: 'Water the Calathea (15%)' }]);
+});
+
+test('watched automation missing from HA', () => {
+  const o = okAutos();
+  delete o['automation.cat'];
+  assert.deepEqual(problems(mk(o), cfg, D(9, 9)), [{ kind: 'offline', text: 'Morning cat TV not found in HA' }]);
+});

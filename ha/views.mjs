@@ -28,3 +28,41 @@ export const catTimer = (states, cfg, now = Date.now()) => {
   const ms = Date.parse(e.attributes?.finishes_at);
   return Number.isNaN(ms) ? null : `${Math.max(0, Math.ceil((ms - now) / 60000))} min left`;
 };
+
+// shortcut: uses the glasses' local time zone, not HA's; fine while both are in the same zone. Upgrade: read time_zone from /api/config.
+export const lastDueSlot = (slots, now, graceMin = 0) => {
+  const limit = now.getTime() - graceMin * 60000;
+  let best = null;
+  for (let i = 0; i <= 7; i++) {
+    for (const s of slots) {
+      const [h, m] = s.at.split(':').map(Number);
+      const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, h, m);
+      if (s.days.includes(t.getDay()) && t.getTime() <= limit && t.getTime() > now.getTime() - 7 * 864e5 && (!best || t > best)) best = t;
+    }
+  }
+  return best;
+};
+
+export const problems = (states, cfg, now) => {
+  const all = [...states.values()];
+  const byText = (a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : 0);
+  const missed = [], offline = [];
+  for (const w of cfg.watch ?? []) {
+    const e = all.find((x) => x.entity_id.startsWith('automation.') && x.attributes?.id === w.id);
+    if (!e) { offline.push({ kind: 'offline', text: `${w.name} not found in HA` }); continue; }
+    const due = lastDueSlot(w.slots, now, w.graceMin);
+    const last = Date.parse(e.attributes.last_triggered); // NaN when never run
+    if (due && !(last >= due.getTime())) missed.push({ kind: 'missed', text: `${w.name} didn't run` });
+  }
+  const plant = plants(states, cfg).filter((p) => p.label === 'Water now')
+    .map((p) => ({ kind: 'plant', text: `Water the ${p.name} (${p.pct}%)` }));
+  const name = (e) => e.attributes?.friendly_name || e.entity_id;
+  const battery = all.filter((e) => e.attributes?.device_class === 'battery' && num(states, e.entity_id) < 20 && num(states, e.entity_id) !== null)
+    .map((e) => ({ kind: 'battery', text: `${name(e)} battery ${num(states, e.entity_id)}%` }));
+  for (const e of all) {
+    if (e.state === 'unavailable' && !e.entity_id.startsWith('automation.') && !(cfg.ignoreUnavailable ?? []).includes(e.entity_id)) {
+      offline.push({ kind: 'offline', text: `${name(e)} offline` });
+    }
+  }
+  return [missed, plant, battery, offline].flatMap((l) => l.sort(byText));
+};
