@@ -71,8 +71,8 @@
     const card = (l, r, cls = '') => { const c = el('div', 'card ' + cls); c.append(el('span', '', l), el('span', '', r)); return c; };
     const status = (t) => { $('status').textContent = t; };
 
-    let states = null, last = null, stop = null, flash = null;
-    const dead = () => { clearSetup(localStorage); stop?.(); status('Token rejected'); };
+    let states = null, last = null, stop = null, flash = null, isDead = false, seq = 0, applied = 0, pollSeq = 0;
+    const dead = () => { isDead = true; clearSetup(localStorage); stop?.(); status('Token rejected'); };
 
     const render = () => {
       if (!states) return;
@@ -89,21 +89,22 @@
       document.querySelector('[data-tab=problems]').textContent = `Problems (${ps.length})`;
     };
 
-    const onStates = (map, at) => { states = map; last = at; render(); showStatus(); };
+    // Drop results requested before the latest applied one (a slow poll must not overwrite a newer refresh).
+    const onStates = (map, at, req) => { if (isDead || req < applied) return; applied = req; isOffline = false; states = map; last = at; render(); showStatus(); };
     const showStatus = () => {
-      if (flash) return;
+      if (flash || isDead) return;
       if (!last) status('Connecting…');
       else status(`Connected · updated ${Math.round((Date.now() - last) / 1000)}s ago`);
     };
-    const offline = () => status(last ? `Offline · updated ${Math.round((Date.now() - last) / 1000)}s ago` : 'Offline · never connected');
+    const offline = () => !isDead && status(last ? `Offline · updated ${Math.round((Date.now() - last) / 1000)}s ago` : 'Offline · never connected');
     let isOffline = false;
     stop = startPolling(creds, {
-      onStates: (m, at) => { isOffline = false; onStates(m, at); },
+      onStates: (m, at) => onStates(m, at, pollSeq),
       onError: () => { isOffline = true; if (!flash) offline(); },
       onAuthError: dead,
-    });
+    }, { fetchFn: (...a) => { pollSeq = ++seq; return fetch(...a); } });
     // Keep the "Xs ago" fresh.
-    setInterval(() => { if (!flash) (isOffline ? offline() : showStatus()); }, 1000);
+    setInterval(() => { if (!flash && !isDead) (isOffline ? offline() : showStatus()); }, 1000);
 
     // Tabs
     const tabs = [...document.querySelectorAll('#tabs button')];
@@ -131,12 +132,21 @@
         b.textContent = c.label;
         try {
           await callService(creds, c.domain, c.service, { entity_id: c.entity_id });
-          onStates(await fetchStates(creds), new Date());
         } catch (err) {
           if (err instanceof AuthError) return dead();
           flash = true;
           status(`Failed: ${c.label}`);
           setTimeout(() => { flash = null; showStatus(); }, 3000);
+          return;
+        }
+        // The action took effect; a failed refresh is just a poll error.
+        const req = ++seq;
+        try {
+          onStates(await fetchStates(creds), new Date(), req);
+        } catch (err) {
+          if (err instanceof AuthError) return dead();
+          isOffline = true;
+          if (!flash) offline();
         }
       });
       $('controls').append(b);
