@@ -4,7 +4,10 @@ const TOKEN_KEY = 'ha.token';
 
 function isHttpsUrl(value) {
   try {
-    return new URL(value).protocol === 'https:';
+    const u = new URL(value);
+    // http is allowed only for local dev against the mock.
+    return u.protocol === 'https:' ||
+      (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1'));
   } catch {
     return false;
   }

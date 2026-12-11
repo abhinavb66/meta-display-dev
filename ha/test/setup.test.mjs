@@ -88,3 +88,17 @@ test('blocked storage does not throw', () => {
   assert.equal(readSetup({ hash: '' }, blocked, () => {}), null);
   assert.doesNotThrow(() => clearSetup(blocked));
 });
+
+test('allows http for localhost', () => {
+  const storage = fakeStorage();
+  const result = readSetup(
+    { hash: '#url=http%3A%2F%2F127.0.0.1%3A8124&token=dev' },
+    storage,
+    () => {},
+  );
+  assert.deepEqual(result, { url: 'http://127.0.0.1:8124', token: 'dev' });
+  assert.equal(
+    readSetup({ hash: '#url=http%3A%2F%2Flocalhost%3A8124&token=dev' }, fakeStorage(), () => {}).url,
+    'http://localhost:8124',
+  );
+});
