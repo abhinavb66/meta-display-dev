@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import cfg from '../config.mjs';
-import { rooms, plants, tvs, catTimer, confirmGate } from '../views.mjs';
+import { rooms, plants, tvs, catTimer, confirmGate, waterForecast } from '../views.mjs';
 
 const mk = (o) => new Map(Object.entries(o).map(([k, v]) => [k, { entity_id: k, ...(typeof v === 'object' ? v : { state: v }) }]));
 
@@ -159,4 +159,36 @@ test('weekday-only slot is not due on Saturday morning', () => {
   const c = { ...cfg, plants: [], watch: [{ id: 'x', name: 'Wk', slots: [{ at: '05:30', days: [1, 2, 3, 4, 5] }], graceMin: 15 }] };
   const s = mk(Object.fromEntries([auto('w', 'x', D(11, 5, 30))])); // Fri Dec 11 2026
   assert.deepEqual(problems(s, c, D(12, 6)), []);
+});
+
+const H = 3600e3, NOW = Date.parse('2026-12-10T12:00:00Z');
+const series = (...vs) => vs.map(([h, v]) => ({ t: new Date(NOW - h * H), v }));
+
+test('waterForecast: steady decline of 3/day from 50 is ~10 days to 20', () => {
+  const pts = series([72, 59], [48, 56], [24, 53], [0, 50]);
+  assert.ok(Math.abs(waterForecast(pts, 20, NOW) - 10) < 0.01);
+});
+test('waterForecast ignores points before the last watering', () => {
+  // before the jump the slope is steep; after it is 2/day from 60
+  const pts = series([70, 90], [60, 60], [49, 30], [48, 60], [24, 58], [0, 56]);
+  assert.ok(Math.abs(waterForecast(pts, 20, NOW) - 18) < 0.01);
+});
+test('waterForecast: flat, too few, too short give null', () => {
+  assert.equal(waterForecast(series([48, 50], [24, 50], [0, 50]), 20, NOW), null);
+  assert.equal(waterForecast(series([0, 50]), 20, NOW), null);
+  assert.equal(waterForecast([], 20, NOW), null);
+  assert.equal(waterForecast(series([6, 55], [0, 50]), 20, NOW), null);
+});
+test('waterForecast: already below low gives 0', () => {
+  assert.equal(waterForecast(series([48, 30], [24, 25], [0, 15]), 20, NOW), 0);
+});
+
+test('waterForecast: live point appended to a stale series shortens the forecast', () => {
+  const stale = series([82, 59], [58, 56], [34, 53], [10, 50]);
+  const live = [...stale, { t: new Date(NOW), v: 46 }];
+  assert.ok(waterForecast(live, 20, NOW) < waterForecast(stale, 20, NOW));
+});
+test('waterForecast: live value 20 above the last point is a watering, gives null', () => {
+  const stale = series([48, 50], [24, 47], [10, 44]);
+  assert.equal(waterForecast([...stale, { t: new Date(NOW), v: 64 }], 20, NOW), null);
 });

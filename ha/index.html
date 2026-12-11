@@ -58,9 +58,9 @@
 </div>
 <script type="module">
   import { readSetup, clearSetup } from './setup.mjs';
-  import { startPolling, fetchStates, callService, AuthError } from './hass.mjs';
+  import { startPolling, fetchStates, fetchHistory, callService, AuthError } from './hass.mjs';
   import cfg from './config.mjs';
-  import { rooms, plants, tvs, catTimer, problems, confirmGate } from './views.mjs';
+  import { rooms, plants, tvs, catTimer, problems, confirmGate, waterForecast } from './views.mjs';
 
   const $ = (id) => document.getElementById(id);
   const creds = readSetup(window.location, localStorage, (u) => history.replaceState(null, '', u));
@@ -76,6 +76,24 @@
     let states = null, last = null, stop = null, flash = null, isDead = false, seq = 0, applied = 0, pollSeq = 0;
     const dead = () => { isDead = true; clearSetup(localStorage); stop?.(); $('app').hidden = true; $('setupMsg').textContent = 'Token rejected'; $('setup').hidden = false; };
 
+    // Watering forecast: history is fetched hourly (not on the 5 s poll) and kept in memory; failures other than 401 are silent.
+    let history = new Map();
+    let histAt = 0;
+    const loadHistory = async () => {
+      if (isDead) return;
+      histAt = Date.now();
+      try {
+        history = await fetchHistory(creds, cfg.plants.map((p) => p.moisture), new Date(Date.now() - 4 * 864e5));
+        render();
+      } catch (err) {
+        if (err instanceof AuthError) dead();
+        else histAt = Date.now() - 55 * 60e3; // retry in ~5 min
+      }
+    };
+    loadHistory();
+    setInterval(() => { if (!document.hidden && Date.now() - histAt > 3600e3) loadHistory(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - histAt > 3600e3) loadHistory(); });
+
     const render = () => {
       if (!states) return;
       // Re-rendering replaces the cards; keep focus on the same position.
@@ -83,7 +101,14 @@
       const at = host?.id && a.classList.contains('card') ? [host.id, [...host.children].indexOf(a)] : null;
       const now = new Date();
       $('rooms').replaceChildren(...rooms(states, cfg).map((r) => card(r.name, `${r.temp} ${r.humidity}`)));
-      $('plants').replaceChildren(...plants(states, cfg).map((p) => card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}`, p.label === 'Water now' ? 'warn' : '')));
+      $('plants').replaceChildren(...plants(states, cfg).map((p) => {
+        const cp = cfg.plants.find((c) => c.name === p.name);
+        // Append the live reading: history only holds changes, so its last point can be hours old.
+        const d = p.pct !== null && (p.label === 'OK' || p.label === 'Water soon') && history.get(cp.moisture)
+          ? waterForecast([...history.get(cp.moisture), { t: now, v: p.pct }], cp.low, now.getTime()) : null;
+        const fc = d == null ? '' : d < 1 ? ' · water today' : ` · water in ~${Math.round(d)}d`;
+        return card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}${fc}`, p.label === 'Water now' ? 'warn' : '');
+      }));
       $('tvs').replaceChildren(...tvs(states, cfg).map((t) => card(t.name, t.on ? (t.title ?? 'On') : 'Off')));
       const cat = catTimer(states, cfg, now.getTime());
       $('cat').hidden = !cat;

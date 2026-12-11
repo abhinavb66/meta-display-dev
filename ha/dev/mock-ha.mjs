@@ -24,6 +24,15 @@ createServer(async (req, res) => {
     if (req.method === 'GET' && pathname === '/api/states') {
       return res.writeHead(200, json).end(await readFile(resolve(root, 'ha/dev/states.json')));
     }
+    if (req.method === 'GET' && pathname.startsWith('/api/history/period/')) {
+      // synthetic 4 days, hourly: pothos 70 -> ~58; calathea 30 -> 15 with a watering jump (to 60) near the start
+      const ids = (new URL(req.url, 'http://x').searchParams.get('filter_entity_id') ?? '').split(',');
+      const gen = (id, f) => [...Array(97).keys()].map((h) => ({ ...(h ? {} : { entity_id: id }),
+        state: String(Math.round(f(h / 96) * 10) / 10), last_changed: new Date(Date.now() - (96 - h) * 3600e3).toISOString() }));
+      const series = { 'sensor.pothos_soil_moisture': (x) => 70 - 12 * x,
+        'sensor.calthea_soil_moisture': (x) => (x < 0.1 ? 30 - 15 * x : 60 - 45 * (x - 0.1) / 0.9) };
+      return res.writeHead(200, json).end(JSON.stringify(ids.filter((i) => series[i]).map((i) => gen(i, series[i]))));
+    }
     if (req.method === 'POST' && pathname.startsWith('/api/services/')) {
       console.log('service call', pathname.slice('/api/services/'.length));
       return res.writeHead(200, json).end('[]');

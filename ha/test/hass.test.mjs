@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchStates, callService, startPolling, AuthError } from '../hass.mjs';
+import { fetchStates, fetchHistory, callService, startPolling, AuthError } from '../hass.mjs';
 
 const creds = { url: 'http://ha.local:8123', token: 'abc' };
 const resp = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
@@ -134,4 +134,25 @@ test('fetch timeout (abort) reaches onError and polling continues', async () => 
   stop();
   assert.ok(errors >= 2);
   assert.ok(f.calls.length >= 2, 'polling continued after abort');
+});
+
+test('fetchHistory parses minimal_response, drops non-numeric', async () => {
+  const f = fakeFetch(resp(200, [
+    [{ entity_id: 'sensor.a', state: '50', last_changed: '2026-12-08T00:00:00+00:00' },
+      { state: 'unavailable', last_changed: '2026-12-08T01:00:00+00:00' },
+      { state: '48.5', last_changed: '2026-12-08T02:00:00+00:00' }],
+    [{ entity_id: 'sensor.b', state: '70', last_changed: '2026-12-08T00:00:00+00:00' }],
+  ]));
+  const start = new Date('2026-12-07T00:00:00Z');
+  const m = await fetchHistory(creds, ['sensor.a', 'sensor.b'], start, f);
+  assert.equal(f.calls[0].url, `http://ha.local:8123/api/history/period/${start.toISOString()}?filter_entity_id=sensor.a,sensor.b&minimal_response&no_attributes`);
+  assert.equal(f.calls[0].opts.headers.Authorization, 'Bearer abc');
+  assert.deepEqual(m.get('sensor.a').map((p) => p.v), [50, 48.5]);
+  assert.equal(m.get('sensor.a')[1].t.toISOString(), '2026-12-08T02:00:00.000Z');
+  assert.equal(m.get('sensor.b').length, 1);
+});
+
+test('fetchHistory throws AuthError on 401 and Error otherwise', async () => {
+  await assert.rejects(fetchHistory(creds, ['x'], new Date(), fakeFetch(resp(401, null))), AuthError);
+  await assert.rejects(fetchHistory(creds, ['x'], new Date(), fakeFetch(resp(500, null))), (e) => !(e instanceof AuthError));
 });

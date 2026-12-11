@@ -82,3 +82,18 @@ export const confirmGate = (clock = Date.now) => {
     return false;
   };
 };
+
+// Days until the series drops below `low`, from a least-squares fit of the last 72 h since the last watering (a rise of >= 10).
+export const waterForecast = (points, low, now) => {
+  let from = 0;
+  for (let i = 1; i < points.length; i++) if (points[i].v - points[i - 1].v >= 10) from = i;
+  const pts = points.slice(from).filter((p) => p.t.getTime() >= now - 72 * 3600e3);
+  if (pts.length < 2) return null;
+  const x = pts.map((p) => (p.t.getTime() - now) / 864e5), n = pts.length;
+  if (x[n - 1] - x[0] < 0.5) return null;
+  const mx = x.reduce((a, b) => a + b) / n, my = pts.reduce((a, p) => a + p.v, 0) / n;
+  const slope = x.reduce((a, xi, i) => a + (xi - mx) * (pts[i].v - my), 0) / x.reduce((a, xi) => a + (xi - mx) ** 2, 0);
+  if (slope >= -0.5) return null;
+  const latest = pts[n - 1].v;
+  return latest < low ? 0 : (latest - low) / -slope;
+};
