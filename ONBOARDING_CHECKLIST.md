@@ -21,18 +21,21 @@ As a solo developer you are the whole "organization": the admin, the only member
 - Inviting members, team management, Admin Center admin roles.
 - Business verification and shared team accounts (BV-only, up to 10 per org).
 
-## Then build (iOS)
-- [ ] **A Mac with Xcode 26.4 or later.** ⚠ iOS apps can't be built on Windows. If you don't have a Mac, either use Android, or use [Web Apps](https://wearables.developer.meta.com/llms.txt). Web Apps run in the browser on Ray-Ban Display, need only HTTPS hosting, and work from Windows, but they can't use the glasses' camera or microphone.
-- [ ] An iPhone on iOS 17.2 or later.
-- [ ] **An Apple Developer account**, for signing and your `TeamID`. A free Apple ID is enough to put builds on your own iPhone. It isn't enough for TestFlight or sharing with others.
-- [ ] Create a project ([Manage projects](https://wearables.developer.meta.com/docs/develop/dat/manage-projects)). This gives you the `MetaAppID` and `ClientToken`. You don't need them in Developer Mode, but you do once you ship to testers.
-- [ ] In Xcode: File → Add Package Dependencies → `https://github.com/meta/meta-wearables-dat-ios`, pinned to a [tagged version](https://github.com/meta/meta-wearables-dat-ios/tags).
-- [ ] In `Info.plist`, add the `MWDAT` dict (`AppLinkURLScheme`, `MetaAppID`, `ClientToken`, `TeamID`), `UIBackgroundModes: bluetooth-central`, and `NSBluetoothAlwaysUsageDescription`. Full example: [iOS integration, Step 1](https://wearables.developer.meta.com/docs/develop/dat/build-integration-ios/).
-- [ ] Display UI: [Integrate Display (iOS)](https://wearables.developer.meta.com/docs/develop/dat/display-ios/).
-- No glasses handy? Use [Mock Device Kit](https://wearables.developer.meta.com/docs/develop/dat/display-simulation/) (`pairGlasses(model: .metaRayBanDisplay)`). It previews the 600×600 display in the iOS Simulator or in Chrome.
-- Developer Mode allows only one third-party app to be registered at a time. Registering a new one drops the previous one.
+## Then build (Web Apps, works from Windows)
+Web Apps run in the browser on the Ray-Ban Display glasses. They can't use the glasses' camera or microphone; that needs the native toolkit (Android, or iOS on a Mac).
+- [ ] **Host over public HTTPS.** HTTP-only URLs don't load on the glasses. GitHub Pages, Vercel, Netlify and Cloudflare Pages all work; GitHub Pages can serve straight from this repo.
+- [ ] Add `<meta name="viewport" content="width=device-width, initial-scale=1">` and size the layout from the viewport. The display is 600×600, but treat that as a size to test at, not a hard-coded layout.
+- [ ] Use real buttons and links. The glasses move focus between visible controls with directional navigation, so you don't need a custom focus manager.
+- [ ] Test on Windows first: Chrome DevTools at 600×600, plus Chrome started with `--enable-spatial-navigation` (arrow keys + Enter) and the Meta Ray-Ban Display Simulator.
+- [ ] **Load the app on the glasses:** Meta AI app → App Settings → Apps → Web Apps → **Connect Web App** → paste the HTTPS URL → Save. The app shows up at the bottom of the app grid on the glasses.
+- [ ] Optional: a [Meta Wearables app manifest](https://wearables.developer.meta.com/docs/develop/webapps/build/app-icons/) sets the app's icon on the glasses. A favicon doesn't.
+- Docs: [Setup](https://wearables.developer.meta.com/docs/develop/webapps/setup/) · [Build](https://wearables.developer.meta.com/docs/develop/webapps/build/overview/) · [Test](https://wearables.developer.meta.com/docs/develop/webapps/test/) · [Release channels](https://wearables.developer.meta.com/docs/develop/webapps/set-up-release-channels/). Ask the Wearables MCP with `search_webapps_docs`.
+
+## Later: native iOS (needs a Mac)
+- Xcode 26.4 needs macOS Tahoe 26.2 or later. Every Apple Silicon Mac (M1 or newer) runs it; Intel Macs, including every Intel Mac mini, mostly don't.
+- An iPhone on iOS 17.2 or later, an Apple ID for signing (a paid account only for TestFlight or sharing), then the [iOS integration guide](https://wearables.developer.meta.com/docs/develop/dat/build-integration-ios/).
 
 ## Limits to know about
-- iOS: the App Store doesn't support Device Access Toolkit apps yet. Share builds through release channels instead.
+- Web Apps also load through Developer Mode, which the DAT docs say needs identity verification since Dec 9, 2026. The Web Apps docs don't mention verification, so expect it to apply.
 - Release channels: IDV makes your org count as verified (the docs say an org is verified if it has BV *or* at least one admin who passed IDV). Testers you invite don't need to be verified.
 - Publishing to Production needs a "verified organization" plus app-ownership attestation. The docs don't say outright whether IDV alone is enough for submission, so check before you plan a public release.
