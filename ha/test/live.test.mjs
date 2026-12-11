@@ -176,3 +176,12 @@ test('failed get_states is an error and reconnects', async () => {
   await sleep(30);
   assert.equal(sockets.length, 2);
 });
+
+test('failed subscribe_events is an error and reconnects', async () => {
+  const { sockets, calls } = setup();
+  ready(sockets[0]);
+  sockets[0].push({ type: 'result', id: 2, success: false });
+  assert.equal(calls.errors, 1);
+  await sleep(30);
+  assert.equal(sockets.length, 2);
+});

@@ -39,6 +39,7 @@ export function startLive(creds, { onStates, onError, onAuthError },
         if (!m.success || !Array.isArray(m.result)) return drop(s, new Error('get_states failed'));
         map = new Map(m.result.map((x) => [x.entity_id, x])); emit();
       }
+      else if (m.type === 'result' && m.id === 2 && !m.success) return drop(s, new Error('subscribe_events failed'));
       else if (m.type === 'event' && map && m.event?.data) {
         const { entity_id, new_state } = m.event.data;
         if (new_state) map.set(entity_id, new_state); else map.delete(entity_id);

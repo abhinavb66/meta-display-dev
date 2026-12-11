@@ -30,6 +30,7 @@ test('fetchStates sends bearer and maps by id', async () => {
   assert.equal(f.calls[0].opts.headers.Authorization, 'Bearer abc');
   assert.equal(m.get('light.b').state, 'off');
   assert.equal(m.size, 2);
+  if (AbortSignal.timeout) assert.ok(f.calls[0].opts.signal instanceof AbortSignal);
 });
 
 test('401 throws AuthError', async () => {
