@@ -9,42 +9,138 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; inline-size: 100%; block-size: 100%; background: #000; color: #fff;
     font: 28px/1.3 system-ui, sans-serif; overflow: hidden; }
-  main { display: grid; align-content: center; gap: 16px; block-size: 100%; padding: 24px; }
-  h1 { margin: 0; font-size: 1.2em; }
-  #status { padding: 24px 32px; border-radius: 24px; background: #1c1c1e; }
-  #probe, #help { color: #aeaeb2; font-size: 0.8em; }
+  #app { display: grid; grid-template-rows: 1fr auto auto; block-size: 100%; padding: 12px 16px 8px; gap: 8px; }
+  #app[hidden], [hidden] { display: none !important; }
+  .panel { min-block-size: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; }
+  .card { padding: 10px 18px; border-radius: 20px; background: #1c1c1e; display: flex; justify-content: space-between; gap: 12px; }
+  .card span:last-child { color: #aeaeb2; text-align: end; }
+  .warn span:last-child { color: #ffd60a; }
+  .stack { display: grid; gap: 10px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #controls { grid-template-columns: 1fr 1fr; }
+  button { font: inherit; color: #fff; background: #2c2c2e; border: 3px solid transparent; border-radius: 24px; padding: 10px 14px; }
   /* Glasses move focus with directional navigation; the focused control must be obvious. */
   button:focus-visible, button:focus { outline: none; border-color: #fff; background: #3a3a3c; }
+  #tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #tabs button[aria-selected="true"] { background: #fff; color: #000; }
+  #tabs button[aria-selected="true"]:focus { border-color: #0a84ff; }
+  #status { color: #aeaeb2; font-size: 0.6em; text-align: center; }
+  #probe { font-size: 0.5em; }
+  #setup { display: grid; align-content: center; gap: 16px; block-size: 100%; padding: 24px; }
+  #setup h1 { margin: 0; font-size: 1.2em; }
+  #help { color: #aeaeb2; font-size: 0.8em; }
 </style>
 </head>
 <body>
-<main>
+<div id="setup" hidden>
   <h1>Home Assistant</h1>
-  <div id="status" aria-live="polite">Connecting…</div>
-  <div id="probe"></div>
-  <div id="help" hidden>Open this app from the URL with #url=…&amp;token=… once.</div>
-</main>
+  <div>Not set up</div>
+  <div id="help">Open this app from the URL with #url=…&amp;token=… once.</div>
+</div>
+<div id="app" hidden>
+  <section class="panel" id="home">
+    <div class="row" id="rooms"></div>
+    <div id="plants" class="stack"></div>
+    <div id="tvs" class="stack"></div>
+    <div class="card" id="cat" hidden></div>
+    <div class="card" id="basil"></div>
+  </section>
+  <section class="panel" id="problems" hidden></section>
+  <section class="panel" id="controls" hidden></section>
+  <div id="tabs" role="tablist">
+    <button role="tab" data-tab="home" aria-selected="true">Home</button>
+    <button role="tab" data-tab="problems" aria-selected="false">Problems</button>
+    <button role="tab" data-tab="controls" aria-selected="false">Controls</button>
+  </div>
+  <div><span id="status" aria-live="polite">Connecting…</span> <span id="probe"></span></div>
+</div>
 <script type="module">
   import { readSetup, clearSetup } from './setup.mjs';
-  import { startPolling } from './hass.mjs';
+  import { startPolling, fetchStates, callService, AuthError } from './hass.mjs';
+  import cfg from './config.mjs';
+  import { rooms, plants, tvs, catTimer, problems, confirmGate } from './views.mjs';
 
   const $ = (id) => document.getElementById(id);
-  const status = (t) => { $('status').textContent = t; };
   const creds = readSetup(window.location, localStorage, (u) => history.replaceState(null, '', u));
 
   if (!creds) {
-    status('Not set up');
-    $('help').hidden = false;
+    $('setup').hidden = false;
   } else {
-    let last = null;
-    const offline = () => status(`Offline · updated ${last ? Math.round((Date.now() - last) / 1000) : '?'}s ago`);
-    startPolling(creds, {
-      onStates: (map, at) => { last = at; status(`Connected · ${map.size} entities`); },
-      onError: offline,
-      onAuthError: () => { clearSetup(localStorage); status('Token rejected'); },
+    $('app').hidden = false;
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const card = (l, r, cls = '') => { const c = el('div', 'card ' + cls); c.append(el('span', '', l), el('span', '', r)); return c; };
+    const status = (t) => { $('status').textContent = t; };
+
+    let states = null, last = null, stop = null, flash = null;
+    const dead = () => { clearSetup(localStorage); stop?.(); status('Token rejected'); };
+
+    const render = () => {
+      if (!states) return;
+      const now = new Date();
+      $('rooms').replaceChildren(...rooms(states, cfg).map((r) => card(r.name, `${r.temp} ${r.humidity}`)));
+      $('plants').replaceChildren(...plants(states, cfg).map((p) => card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}`, p.label === 'Water now' ? 'warn' : '')));
+      $('tvs').replaceChildren(...tvs(states, cfg).map((t) => card(t.name, t.on ? (t.title ?? 'On') : 'Off')));
+      const cat = catTimer(states, cfg, now.getTime());
+      $('cat').hidden = !cat;
+      $('cat').replaceChildren(el('span', '', 'Cat cartons'), el('span', '', cat ?? ''));
+      $('basil').replaceChildren(el('span', '', 'Basil light'), el('span', '', states.get(cfg.growLight)?.state === 'on' ? '● On' : '○ Off'));
+      const ps = problems(states, cfg, now);
+      $('problems').replaceChildren(...(ps.length ? ps.map((p) => card(p.text, '', 'warn')) : [card('All good', '')]));
+      document.querySelector('[data-tab=problems]').textContent = `Problems (${ps.length})`;
+    };
+
+    const onStates = (map, at) => { states = map; last = at; render(); showStatus(); };
+    const showStatus = () => {
+      if (flash) return;
+      if (!last) status('Connecting…');
+      else status(`Connected · updated ${Math.round((Date.now() - last) / 1000)}s ago`);
+    };
+    const offline = () => status(last ? `Offline · updated ${Math.round((Date.now() - last) / 1000)}s ago` : 'Offline · never connected');
+    let isOffline = false;
+    stop = startPolling(creds, {
+      onStates: (m, at) => { isOffline = false; onStates(m, at); },
+      onError: () => { isOffline = true; if (!flash) offline(); },
+      onAuthError: dead,
     });
-    // Keep the "Xs ago" fresh while offline.
-    setInterval(() => { if ($('status').textContent.startsWith('Offline')) offline(); }, 1000);
+    // Keep the "Xs ago" fresh.
+    setInterval(() => { if (!flash) (isOffline ? offline() : showStatus()); }, 1000);
+
+    // Tabs
+    const tabs = [...document.querySelectorAll('#tabs button')];
+    tabs.forEach((b) => b.addEventListener('click', () => {
+      for (const t of tabs) {
+        const on = t === b;
+        t.setAttribute('aria-selected', on);
+        $(t.dataset.tab).hidden = !on;
+      }
+    }));
+
+    // Controls
+    const gate = confirmGate();
+    for (const c of cfg.controls) {
+      const b = el('button', '', c.label);
+      let timer;
+      b.addEventListener('click', async () => {
+        if (c.confirm && !gate(c.entity_id)) {
+          b.textContent = 'Tap again';
+          clearTimeout(timer);
+          timer = setTimeout(() => { b.textContent = c.label; }, 3000);
+          return;
+        }
+        clearTimeout(timer);
+        b.textContent = c.label;
+        try {
+          await callService(creds, c.domain, c.service, { entity_id: c.entity_id });
+          onStates(await fetchStates(creds), new Date());
+        } catch (err) {
+          if (err instanceof AuthError) return dead();
+          flash = true;
+          status(`Failed: ${c.label}`);
+          setTimeout(() => { flash = null; showStatus(); }, 3000);
+        }
+      });
+      $('controls').append(b);
+    }
 
     // Spike probe: can this webview open a WebSocket to HA?
     $('probe').textContent = 'WebSocket: …';

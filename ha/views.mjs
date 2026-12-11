@@ -66,3 +66,14 @@ export const problems = (states, cfg, now) => {
   }
   return [missed, plant, battery, offline].flatMap((l) => l.sort(byText));
 };
+
+// True only on a second call with the same key within 3 s; a different key (or a success) resets.
+export const confirmGate = (clock = Date.now) => {
+  let key = null, at = 0;
+  return (k) => {
+    const now = clock();
+    if (k === key && now - at <= 3000) { key = null; return true; }
+    key = k; at = now;
+    return false;
+  };
+};

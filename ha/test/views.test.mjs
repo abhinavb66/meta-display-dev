@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import cfg from '../config.mjs';
-import { rooms, plants, tvs, catTimer } from '../views.mjs';
+import { rooms, plants, tvs, catTimer, confirmGate } from '../views.mjs';
 
 const mk = (o) => new Map(Object.entries(o).map(([k, v]) => [k, { entity_id: k, ...(typeof v === 'object' ? v : { state: v }) }]));
 
@@ -107,4 +107,24 @@ test('watched automation missing from HA', () => {
   const o = okAutos();
   delete o['automation.cat'];
   assert.deepEqual(problems(mk(o), cfg, D(9, 9)), [{ kind: 'offline', text: 'Morning cat TV not found in HA' }]);
+});
+
+test('confirm action needs a second tap', () => {
+  let t = 1000;
+  const gate = confirmGate(() => t);
+  assert.equal(gate('a'), false);
+  t += 1000;
+  assert.equal(gate('a'), true);
+  const g2 = confirmGate(() => t);
+  assert.equal(g2('a'), false);
+  t += 4000;
+  assert.equal(g2('a'), false);
+});
+
+test('confirm gate: different key resets', () => {
+  let t = 0;
+  const gate = confirmGate(() => t);
+  gate('a');
+  assert.equal(gate('b'), false);
+  assert.equal(gate('a'), false);
 });
