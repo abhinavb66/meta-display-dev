@@ -11,7 +11,7 @@
     font: 28px/1.3 system-ui, sans-serif; overflow: hidden; }
   #app { display: grid; grid-template-rows: 1fr auto auto; block-size: 100%; padding: 12px 16px 8px; gap: 8px; }
   #app[hidden], [hidden] { display: none !important; }
-  .panel { min-block-size: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; }
+  .panel { min-block-size: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; padding: 4px; } /* room for the 3px focus ring, which overflow would clip */
   .card:focus { outline: none; box-shadow: 0 0 0 3px #fff; background: #3a3a3c; }
   .card { padding: 10px 18px; border-radius: 20px; background: #1c1c1e; display: flex; justify-content: space-between; gap: 12px; }
   .card span:last-child { color: #aeaeb2; text-align: end; }
@@ -131,15 +131,18 @@
       const a = document.activeElement, host = a?.parentElement;
       const at = !detailOpen && host?.id && a.classList.contains('card') ? [host.id, [...host.children].indexOf(a)] : null;
       const now = new Date();
-      $('rooms').replaceChildren(...rooms(states, cfg).map((r, i) => card(r.name, `${r.temp} ${r.humidity}`, '', [
-        { title: `${r.name} · temperature`, id: cfg.rooms[i].temp }, { title: `${r.name} · humidity`, id: cfg.rooms[i].humidity }])));
+      $('rooms').replaceChildren(...rooms(states, cfg).map((r) => {
+        const cr = cfg.rooms.find((c) => c.name === r.name);
+        return card(r.name, `${r.temp} ${r.humidity}`, '', [
+          { title: `${r.name} · temperature`, id: cr.temp, unit: '°' }, { title: `${r.name} · humidity`, id: cr.humidity, unit: '%' }]);
+      }));
       $('plants').replaceChildren(...plants(states, cfg).map((p) => {
         const cp = cfg.plants.find((c) => c.name === p.name);
         // Append the live reading: history only holds changes, so its last point can be hours old.
         const d = p.pct !== null && (p.label === 'OK' || p.label === 'Water soon') && history.get(cp.moisture)
           ? waterForecast([...history.get(cp.moisture), { t: now, v: p.pct }], cp.low, now.getTime()) : null;
         const fc = d == null ? '' : d < 1 ? ' · water today' : ` · water in ~${Math.round(d)}d`;
-        return card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}${fc}`, p.label === 'Water now' ? 'warn' : '', [{ title: `${p.name} · moisture`, id: cp.moisture }]);
+        return card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}${fc}`, p.label === 'Water now' ? 'warn' : '', [{ title: `${p.name} · moisture`, id: cp.moisture, unit: '%' }]);
       }));
       $('tvs').replaceChildren(...tvs(states, cfg).map((t) => card(t.name, t.on ? (t.title ?? 'On') : 'Off')));
       const cat = catTimer(states, cfg, now.getTime());
@@ -149,7 +152,10 @@
       const ps = problems(states, cfg, now);
       $('problems').replaceChildren(...(ps.length ? ps.map((p) => card(p.text, '', 'warn')) : [card('All good', '')]));
       document.querySelector('[data-tab=problems]').textContent = `Problems (${ps.length})`;
-      if (at) $(at[0])?.children[at[1]]?.focus({ preventScroll: true });
+      if (at) { // clamp if the list shrank; an empty list falls back to the active tab
+        const kids = $(at[0])?.children;
+        (kids?.length ? kids[Math.min(at[1], kids.length - 1)] : document.querySelector('#tabs [aria-selected="true"]'))?.focus({ preventScroll: true });
+      }
     };
 
     // Drop results requested before the latest applied one (a slow poll must not overwrite a newer refresh).
@@ -209,8 +215,11 @@
         svg.setAttribute('viewBox', '0 0 540 120'); svg.setAttribute('width', 540); svg.setAttribute('height', 120);
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('d', d); svg.append(path);
-        const f = (n) => Math.round(n * 10) / 10;
-        box.append(el('b', '', s.title), svg, el('div', '', st ? `${f(st.min)} / ${f(st.max)} / ${f(st.last)}  (min / max / now)` : 'No history'));
+        const u = states?.get(s.id)?.attributes?.unit_of_measurement ?? s.unit ?? '';
+        const f = (n) => Math.round(n * 10) / 10 + u;
+        box.append(el('b', '', s.title));
+        if (d) box.append(svg);
+        box.append(el('div', '', st ? `${f(st.min)} / ${f(st.max)} / ${f(st.last)}  (min / max / now)` : 'No history'));
         return box;
       }));
     };
@@ -231,6 +240,20 @@
         $(t.dataset.tab).hidden = !on;
       }
     }));
+
+    // Spatial navigation (arrow keys / glasses D-pad) only enters a scrolling panel that is itself
+    // focusable, so make each panel a stop and hand focus straight on to its lowest fully visible item.
+    for (const p of document.querySelectorAll('.panel')) {
+      p.tabIndex = 0;
+      p.addEventListener('focus', () => {
+        const box = p.getBoundingClientRect();
+        const seen = [...p.querySelectorAll('.card, button, textarea')].filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.height && r.top >= box.top && r.bottom <= box.bottom;
+        });
+        seen.at(-1)?.focus();
+      });
+    }
 
     // Controls
     let flashTimer, disarm = null;
@@ -258,6 +281,7 @@
       const b = el('button', '', c.label);
       let timer;
       b.addEventListener('click', async () => {
+        if (!c.confirm) { disarm?.(); disarm = null; gate(''); } // another control disarms a pending confirm
         if (c.confirm && !gate(c.entity_id)) {
           disarm?.();
           disarm = () => { clearTimeout(timer); b.textContent = c.label; };
