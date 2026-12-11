@@ -97,3 +97,21 @@ export const waterForecast = (points, low, now) => {
   const latest = pts[n - 1].v;
   return latest < low ? 0 : (latest - low) / -slope;
 };
+
+const byTime = (points) => [...points].sort((a, b) => a.t - b.t);
+
+// SVG path for a series: time on x, value on y (higher is up), inside w×h with padding.
+export const sparkPath = (points, w, h, pad = 4) => {
+  if (points.length < 2) return '';
+  const p = byTime(points);
+  const t0 = +p[0].t, dt = (+p[p.length - 1].t - t0) || 1;
+  const vs = p.map((q) => q.v), lo = Math.min(...vs), span = Math.max(...vs) - lo;
+  const r = (n) => Math.round(n * 10) / 10;
+  return p.map((q, i) => `${i ? 'L' : 'M'} ${r(pad + (w - 2 * pad) * (+q.t - t0) / dt)} ${r(span ? h - pad - (h - 2 * pad) * (q.v - lo) / span : h / 2)}`).join(' ');
+};
+
+export const seriesStats = (points) => {
+  if (!points.length) return null;
+  const vs = points.map((q) => q.v);
+  return { min: Math.min(...vs), max: Math.max(...vs), last: byTime(points).at(-1).v };
+};

@@ -25,11 +25,13 @@ createServer(async (req, res) => {
       return res.writeHead(200, json).end(await readFile(resolve(root, 'ha/dev/states.json')));
     }
     if (req.method === 'GET' && pathname.startsWith('/api/history/period/')) {
-      // synthetic 4 days, hourly: pothos 70 -> ~58; calathea 30 -> 15 with a watering jump (to 60) near the start
+      // synthetic 7 days, hourly: pothos 70 -> ~58; calathea 30 -> 15 with a watering jump (to 60) near the start
       const ids = (new URL(req.url, 'http://x').searchParams.get('filter_entity_id') ?? '').split(',');
-      const gen = (id, f) => [...Array(97).keys()].map((h) => ({ ...(h ? {} : { entity_id: id }),
-        state: String(Math.round(f(h / 96) * 10) / 10), last_changed: new Date(Date.now() - (96 - h) * 3600e3).toISOString() }));
-      const series = { 'sensor.pothos_soil_moisture': (x) => 70 - 12 * x,
+      const gen = (id, f) => [...Array(169).keys()].map((h) => ({ ...(h ? {} : { entity_id: id }),
+        state: String(Math.round(f(h / 168) * 10) / 10), last_changed: new Date(Date.now() - (168 - h) * 3600e3).toISOString() }));
+      const wave = (base, amp, noise) => (x) => base + amp * Math.sin(x * 14 * Math.PI) + noise * Math.sin(x * 97);
+      const series = { 'sensor.zbeacon_th01_temperature': wave(21, 1.5, 0.3), 'sensor.zbeacon_th01_humidity': wave(48, 6, 1.5),
+        'sensor.zbeacon_th02_temperature': wave(22.5, 1.2, 0.3), 'sensor.zbeacon_th02_humidity': wave(42, 5, 1.5), 'sensor.pothos_soil_moisture': (x) => 70 - 12 * x,
         'sensor.calthea_soil_moisture': (x) => (x < 0.1 ? 30 - 15 * x : 60 - 45 * (x - 0.1) / 0.9) };
       return res.writeHead(200, json).end(JSON.stringify(ids.filter((i) => series[i]).map((i) => gen(i, series[i]))));
     }

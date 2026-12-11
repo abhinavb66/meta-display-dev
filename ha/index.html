@@ -30,6 +30,12 @@
   #probe { font-size: 18px; }
   #setup { display: grid; align-content: center; gap: 16px; block-size: 100%; padding: 24px; }
   #setup h1 { margin: 0; font-size: 1.2em; }
+  #detail { display: grid; grid-template-rows: 1fr auto; block-size: 100%; padding: 12px 16px 8px; gap: 8px; }
+  #series { display: grid; align-content: start; gap: 8px; min-block-size: 0; }
+  .ser { font-size: 22px; color: #aeaeb2; }
+  .ser svg { display: block; inline-size: 100%; block-size: 120px; background: #1c1c1e; border-radius: 12px; }
+  .ser path { fill: none; stroke: #5ac8fa; stroke-width: 3; stroke-linejoin: round; }
+  .ser b { color: #fff; font-weight: normal; }
   #help { color: #aeaeb2; font-size: 0.8em; }
 </style>
 </head>
@@ -39,6 +45,10 @@
   <div id="setupMsg">Not set up</div>
   <div id="help">Open this app from the URL with #url=…&amp;token=… once.</div>
 </div>
+<section id="detail" hidden>
+  <div id="series"></div>
+  <button id="back">Back</button>
+</section>
 <div id="app" hidden>
   <section class="panel" id="home">
     <div class="row" id="rooms"></div>
@@ -60,7 +70,7 @@
   import { readSetup, clearSetup } from './setup.mjs';
   import { startPolling, fetchStates, fetchHistory, callService, AuthError } from './hass.mjs';
   import cfg from './config.mjs';
-  import { rooms, plants, tvs, catTimer, problems, confirmGate, waterForecast } from './views.mjs';
+  import { rooms, plants, tvs, catTimer, problems, confirmGate, waterForecast, sparkPath, seriesStats } from './views.mjs';
 
   const $ = (id) => document.getElementById(id);
   const creds = readSetup(window.location, localStorage, (u) => history.replaceState(null, '', u));
@@ -70,11 +80,20 @@
   } else {
     $('app').hidden = false;
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-    const card = (l, r, cls = '') => { const c = el('div', 'card ' + cls); c.tabIndex = 0; c.append(el('span', '', l), el('span', '', r)); return c; };
+    // `series` (optional) = [{title, id}]: the card opens a 7-day detail view on tap or Enter.
+    const card = (l, r, cls = '', series = null) => {
+      const c = el('div', 'card ' + cls); c.tabIndex = 0; c.append(el('span', '', l), el('span', '', r));
+      if (series) {
+        c.addEventListener('click', () => openDetail(c, series));
+        // preventDefault: otherwise the Enter default action would also click Back, which now has focus.
+        c.addEventListener("keydown", (e) => { if (e.repeat) return; if (e.key === "Enter") { e.preventDefault(); openDetail(c, series); } });
+      }
+      return c;
+    };
     const status = (t) => { $('status').textContent = t; };
 
     let states = null, last = null, stop = null, flash = null, isDead = false, seq = 0, applied = 0, pollSeq = 0;
-    const dead = () => { isDead = true; clearSetup(localStorage); stop?.(); $('app').hidden = true; $('setupMsg').textContent = 'Token rejected'; $('setup').hidden = false; };
+    const dead = () => { isDead = true; clearSetup(localStorage); stop?.(); $('app').hidden = true; $('detail').hidden = true; $('setupMsg').textContent = 'Token rejected'; $('setup').hidden = false; };
 
     // Watering forecast: history is fetched hourly (not on the 5 s poll) and kept in memory; failures other than 401 are silent.
     let history = new Map();
@@ -98,16 +117,17 @@
       if (!states) return;
       // Re-rendering replaces the cards; keep focus on the same position.
       const a = document.activeElement, host = a?.parentElement;
-      const at = host?.id && a.classList.contains('card') ? [host.id, [...host.children].indexOf(a)] : null;
+      const at = !detailOpen && host?.id && a.classList.contains('card') ? [host.id, [...host.children].indexOf(a)] : null;
       const now = new Date();
-      $('rooms').replaceChildren(...rooms(states, cfg).map((r) => card(r.name, `${r.temp} ${r.humidity}`)));
+      $('rooms').replaceChildren(...rooms(states, cfg).map((r, i) => card(r.name, `${r.temp} ${r.humidity}`, '', [
+        { title: `${r.name} · temperature`, id: cfg.rooms[i].temp }, { title: `${r.name} · humidity`, id: cfg.rooms[i].humidity }])));
       $('plants').replaceChildren(...plants(states, cfg).map((p) => {
         const cp = cfg.plants.find((c) => c.name === p.name);
         // Append the live reading: history only holds changes, so its last point can be hours old.
         const d = p.pct !== null && (p.label === 'OK' || p.label === 'Water soon') && history.get(cp.moisture)
           ? waterForecast([...history.get(cp.moisture), { t: now, v: p.pct }], cp.low, now.getTime()) : null;
         const fc = d == null ? '' : d < 1 ? ' · water today' : ` · water in ~${Math.round(d)}d`;
-        return card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}${fc}`, p.label === 'Water now' ? 'warn' : '');
+        return card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}${fc}`, p.label === 'Water now' ? 'warn' : '', [{ title: `${p.name} · moisture`, id: cp.moisture }]);
       }));
       $('tvs').replaceChildren(...tvs(states, cfg).map((t) => card(t.name, t.on ? (t.title ?? 'On') : 'Off')));
       const cat = catTimer(states, cfg, now.getTime());
@@ -136,6 +156,44 @@
     }, { fetchFn: (...a) => { pollSeq = ++seq; return fetch(...a); } });
     // Keep the "Xs ago" fresh.
     setInterval(() => { if (!flash && !isDead) (isOffline ? offline() : showStatus()); }, 1000);
+
+    // Detail view: replaces the app while open; history is fetched on demand for just that card's entities.
+    let detailOpen = false, opener = null, detailSeq = 0, openedAt = 0;
+    const openDetail = async (c, series) => {
+      opener = [c.parentElement.id, [...c.parentElement.children].indexOf(c)];
+      detailOpen = true; openedAt = Date.now();
+      const mine = ++detailSeq;
+      $('app').hidden = true; $('detail').hidden = false;
+      $('series').replaceChildren(el('div', 'ser', 'Loading…'));
+      $('back').focus({ preventScroll: true });
+      let h;
+      try {
+        h = await fetchHistory(creds, series.map((s) => s.id), new Date(Date.now() - 7 * 864e5));
+      } catch (err) {
+        if (mine !== detailSeq || !detailOpen) return;
+        if (err instanceof AuthError) return dead();
+        return $('series').replaceChildren(el('div', 'ser', 'No history'));
+      }
+      if (mine !== detailSeq || !detailOpen) return;
+      $('series').replaceChildren(...series.map((s) => {
+        const pts = h.get(s.id) ?? [], st = seriesStats(pts), d = sparkPath(pts, 540, 120);
+        const box = el('div', 'ser');
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 540 120'); svg.setAttribute('width', 540); svg.setAttribute('height', 120);
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', d); svg.append(path);
+        const f = (n) => Math.round(n * 10) / 10;
+        box.append(el('b', '', s.title), svg, el('div', '', st ? `${f(st.min)} / ${f(st.max)} / ${f(st.last)}  (min / max / now)` : 'No history'));
+        return box;
+      }));
+    };
+    $('back').addEventListener('click', () => {
+      if (Date.now() - openedAt < 300) return; // a tap may arrive as keydown then click; don't let it close the view just opened
+      detailOpen = false; detailSeq++;
+      $('detail').hidden = true; $('app').hidden = false;
+      // Cards were replaced by re-renders; refocus the one at the same position.
+      $(opener[0])?.children[opener[1]]?.focus({ preventScroll: true });
+    });
 
     // Tabs
     const tabs = [...document.querySelectorAll('#tabs button')];
