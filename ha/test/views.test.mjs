@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import cfg from '../config.mjs';
-import { rooms, plants, tvs, catTimer, confirmGate, waterForecast } from '../views.mjs';
+import { rooms, plants, tvs, catTimer, confirmGate, waterForecast, sparkPath, seriesStats } from '../views.mjs';
 
 const mk = (o) => new Map(Object.entries(o).map(([k, v]) => [k, { entity_id: k, ...(typeof v === 'object' ? v : { state: v }) }]));
 
@@ -191,4 +191,30 @@ test('waterForecast: live point appended to a stale series shortens the forecast
 test('waterForecast: live value 20 above the last point is a watering, gives null', () => {
   const stale = series([48, 50], [24, 47], [10, 44]);
   assert.equal(waterForecast([...stale, { t: new Date(NOW), v: 64 }], 20, NOW), null);
+});
+
+const pt = (day, v) => ({ t: new Date(Date.UTC(2026, 0, day)), v });
+
+test('sparkPath: 2 rising points run bottom-left to top-right', () => {
+  assert.equal(sparkPath([pt(1, 0), pt(2, 10)], 100, 50, 4), 'M 4 46 L 96 4');
+});
+test('sparkPath: flat values draw a mid-height line', () => {
+  assert.equal(sparkPath([pt(1, 5), pt(2, 5)], 100, 50, 4), 'M 4 25 L 96 25');
+});
+test('sparkPath: fewer than 2 points is empty', () => {
+  assert.equal(sparkPath([], 100, 50), '');
+  assert.equal(sparkPath([pt(1, 1)], 100, 50), '');
+});
+test('sparkPath: unsorted input is drawn in time order', () => {
+  assert.equal(sparkPath([pt(2, 10), pt(1, 0)], 100, 50, 4), 'M 4 46 L 96 4');
+});
+test('sparkPath: rounds to 1 decimal', () => {
+  assert.equal(sparkPath([pt(1, 0), pt(2, 3), pt(4, 1)], 100, 50, 4), 'M 4 46 L 34.7 4 L 96 32');
+});
+
+test('seriesStats: min, max, last (by time)', () => {
+  assert.deepEqual(seriesStats([pt(3, 2), pt(1, 9), pt(2, 1)]), { min: 1, max: 9, last: 2 });
+});
+test('seriesStats: null when empty', () => {
+  assert.equal(seriesStats([]), null);
 });
