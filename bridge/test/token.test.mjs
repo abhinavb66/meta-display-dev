@@ -18,4 +18,5 @@ test('tokenMatches', () => {
   assert.equal(tokenMatches('abc', 'abcd'), false);
   assert.equal(tokenMatches('abc', ''), false);
   assert.equal(tokenMatches('abc', undefined), false);
+  assert.equal(tokenMatches('a'.repeat(3), 'é'.repeat(3)), false);
 });
