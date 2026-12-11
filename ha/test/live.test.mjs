@@ -184,4 +184,5 @@ test('failed subscribe_events is an error and reconnects', async () => {
   assert.equal(calls.errors, 1);
   await sleep(30);
   assert.equal(sockets.length, 2);
+  assert.equal(calls.errors, 1); // the close that follows the drop doesn't report again
 });

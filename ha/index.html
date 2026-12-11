@@ -215,8 +215,8 @@
         svg.setAttribute('viewBox', '0 0 540 120'); svg.setAttribute('width', 540); svg.setAttribute('height', 120);
         const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
         path.setAttribute('d', d); svg.append(path);
-        const f = (n) => Math.round(n * 10) / 10 + u;
         const u = states?.get(s.id)?.attributes?.unit_of_measurement ?? s.unit ?? '';
+        const f = (n) => Math.round(n * 10) / 10 + u;
         box.append(el('b', '', s.title));
         if (d) box.append(svg);
         box.append(el('div', '', st ? `${f(st.min)} / ${f(st.max)} / ${f(st.last)}  (min / max / now)` : 'No history'));
