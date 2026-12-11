@@ -11,7 +11,7 @@
     font: 28px/1.3 system-ui, sans-serif; overflow: hidden; }
   #app { display: grid; grid-template-rows: 1fr auto auto; block-size: 100%; padding: 12px 16px 8px; gap: 8px; }
   #app[hidden], [hidden] { display: none !important; }
-  .panel { min-block-size: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; }
+  .panel { min-block-size: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; padding: 4px; } /* room for the 3px focus ring, which overflow would clip */
   .card:focus { outline: none; box-shadow: 0 0 0 3px #fff; background: #3a3a3c; }
   .card { padding: 10px 18px; border-radius: 20px; background: #1c1c1e; display: flex; justify-content: space-between; gap: 12px; }
   .card span:last-child { color: #aeaeb2; text-align: end; }
