@@ -24,6 +24,7 @@ As a solo developer you are the whole "organization": the admin, the only member
 ## Then build (Web Apps, works from Windows)
 Web Apps run in the browser on the Ray-Ban Display glasses. They can't use the glasses' camera or microphone; that needs the native toolkit (Android, or iOS on a Mac).
 - [ ] **Host over public HTTPS.** HTTP-only URLs don't load on the glasses. GitHub Pages, Vercel, Netlify and Cloudflare Pages all work; GitHub Pages can serve straight from this repo.
+  - Starter app (`index.html` in this repo) is live at https://abhinavb66.github.io/meta-display-dev/. Each push to `main` redeploys it in about a minute.
 - [ ] Add `<meta name="viewport" content="width=device-width, initial-scale=1">` and size the layout from the viewport. The display is 600×600, but treat that as a size to test at, not a hard-coded layout.
 - [ ] Use real buttons and links. The glasses move focus between visible controls with directional navigation, so you don't need a custom focus manager.
 - [ ] Test on Windows first: Chrome DevTools at 600×600, plus Chrome started with `--enable-spatial-navigation` (arrow keys + Enter) and the Meta Ray-Ban Display Simulator.
