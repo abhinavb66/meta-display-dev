@@ -32,7 +32,7 @@ $ha = [uri]::EscapeDataString('https://homeassistant.<tailnet>.ts.net')
 
 ## What you see
 
-- **Home:** room temperature and humidity, plants, TVs, the grow light, the cat timer.
+- **Home:** room temperature and humidity, plants, TVs, the grow light, the cat timer. Plants that are OK or due soon also show a rough watering forecast (`water in ~6d`), fitted from the last few days of soil history.
 - **Problems:** missed routines, batteries under 20%, offline devices, plants that need water.
 - **Controls:** buttons for scenes, scripts and the basil light. Good Night and TVs Off need two taps (tap, then confirm).
 

@@ -62,3 +62,14 @@ export function startPolling(creds, { onStates, onError, onAuthError },
   poll();
   return stop;
 }
+
+// minimal_response: array of arrays, one per entity; only the first item has entity_id, later ones just state + last_changed.
+export async function fetchHistory({ url, token }, entityIds, start, fetchFn = fetch) {
+  const res = await fetchFn(`${url}/api/history/period/${start.toISOString()}?filter_entity_id=${entityIds.join(',')}&minimal_response&no_attributes`,
+    { headers: headers(token), signal: AbortSignal.timeout?.(10000) });
+  if (res.status === 401) throw new AuthError('Unauthorized');
+  if (!res.ok) throw new Error(`HA returned ${res.status}`);
+  return new Map((await res.json()).filter((a) => a.length).map((a) => [a[0].entity_id, a
+    .map((s) => ({ t: new Date(s.last_changed), v: s.state === '' ? NaN : Number(s.state) }))
+    .filter((p) => Number.isFinite(p.v))]));
+}
