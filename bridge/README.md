@@ -12,7 +12,7 @@ Tested with automated tests only. Not verified yet:
 - It has never run on the glasses.
 - Arrow-key (spatial) navigation is untested.
 
-Use the first run checklist at the bottom to find out.
+Use the first run checklist at the bottom to find out. Step by step: [FIRST_RUN.md](FIRST_RUN.md).
 
 ## Setup (once)
 
@@ -50,7 +50,7 @@ In the second, start Funnel:
 tailscale funnel 8787
 ```
 
-The bridge prints a line like `https://<your-funnel-host>/<token>/`. Swap in your real Funnel host. That is your URL.
+The bridge prints `Claude starts in: <folder>`, then a line like `https://<your-funnel-host>/<token>/`. Swap in your real Funnel host. That is your URL.
 
 ## Connect the glasses
 
