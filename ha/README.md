@@ -36,6 +36,7 @@ $ha = [uri]::EscapeDataString('https://homeassistant.<tailnet>.ts.net')
 - **7-day history:** tap (or press Enter on) a room or plant card to see a week-long sparkline with min / max / now; Back returns to Home.
 - **Problems:** missed routines, batteries under 20%, offline devices, plants that need water.
 - **Controls:** buttons for scenes, scripts and the basil light. Good Night and TVs Off need two taps (tap, then confirm).
+- **Ask:** type (or dictate) a command like "turn on the lights" and Send. It runs as the non-admin `glasses` user through HA's local Assist; the reply shows on screen and "Say it" reads it aloud.
 
 ## Editing what's shown
 
