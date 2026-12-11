@@ -85,8 +85,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const token = loadOrCreateToken(join(here, '.token'));
   const server = createServer({ token, session: createSession({ cwd }), publicDir: join(here, 'public') });
-  server.listen(port, '127.0.0.1', () =>
-    {
+  server.on('error', (e) => {
+    if (e.code !== 'EADDRINUSE') throw e;
+    console.error(`Port ${port} is already in use. Is the bridge already running? Stop it, or close what uses the port.`);
+    process.exit(1);
+  });
+  server.listen(port, '127.0.0.1', () => {
     console.log(`Claude starts in: ${cwd}`);
     console.log(`Open https://<your-funnel-host>/${token}/ (run: tailscale funnel ${port})`);
   });

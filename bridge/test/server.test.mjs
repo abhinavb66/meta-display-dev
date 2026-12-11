@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from '../server.mjs';
@@ -86,4 +86,29 @@ test('start script rejects a missing --cwd folder without starting', async () =>
   const r = spawnSync(process.execPath, [here, '--cwd', join(tmpdir(), 'no-such-folder-xyz')], { encoding: 'utf8', timeout: 10000 });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /--cwd is not a folder/);
+});
+
+test('start script resolves a relative --cwd against INIT_CWD', async () => {
+  const { spawn } = await import('node:child_process');
+  const here = join(import.meta.dirname, '..', 'server.mjs');
+  const base = mkdtempSync(join(tmpdir(), 'init-'));
+  mkdirSync(join(base, 'proj'));
+  const child = spawn(process.execPath, [here, '--cwd', 'proj', '--port', '0'], { env: { ...process.env, INIT_CWD: base } });
+  let out = '';
+  try {
+    await new Promise((res, rej) => {
+      const t = setTimeout(() => rej(new Error('no start line: ' + out)), 10000);
+      child.stdout.on('data', (d) => { out += d; if (out.includes('\n')) { clearTimeout(t); res(); } });
+      child.on('exit', () => rej(new Error('exited early: ' + out)));
+    });
+    assert.equal(out.split('\n')[0], `Claude starts in: ${join(base, 'proj')}`);
+  } finally { child.kill(); }
+});
+
+test('start script prints usage when --cwd has no value', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const here = join(import.meta.dirname, '..', 'server.mjs');
+  const r = spawnSync(process.execPath, [here, '--cwd'], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /Usage: node server\.mjs --cwd/);
 });

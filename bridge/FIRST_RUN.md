@@ -12,7 +12,7 @@ npm --prefix bridge start -- --cwd C:\path\to\throwaway-project
 
 You should see `Claude starts in: <your folder>`, then `Open https://<your-funnel-host>/<token>/ ...`.
 
-If it says `--cwd is not a folder`, fix the path. If it says the port is in use, close the old bridge window.
+If it says `--cwd is not a folder`, fix the path. If it says `Port 8787 is already in use`, the old bridge is still running: close its window, or close whatever else uses the port.
 
 ## 2. Wrong token gives 404
 
@@ -20,7 +20,7 @@ If it says `--cwd is not a folder`, fix the path. If it says the port is in use,
 curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8787/wrongtoken/
 ```
 
-You should see `404`. Anything else: stop the bridge and tell me.
+You should see `404`. Anything else: stop the bridge and note it.
 
 ## 3. Open the page on the laptop
 
@@ -44,7 +44,7 @@ In the throwaway folder, ask: `create a file hello.txt containing hi`.
 
 You should see a full-screen Allow/Deny prompt naming the tool and file. Deny is focused. Press Allow. The file should appear and Claude should say so.
 
-If no prompt appears and the file is made anyway, stop now and tell me. That means approval is being skipped.
+If no prompt appears and the file is made anyway, stop now and note it. That means approval is being skipped.
 
 ## 6. Deny an edit
 
