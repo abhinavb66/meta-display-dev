@@ -87,6 +87,8 @@ Once the old token is gone, HA answers 401. On its next poll the app notices, sh
 2. **The fragment stays local.** Everything after the `#` is never sent to GitHub or to any server. The page reads it in the browser and removes it from the address bar.
 3. **The Meta AI app stores the URL.** That includes the token.
 4. **The glasses keep the token.** It is saved in the browser's localStorage on the glasses.
-5. **Keep the URL out of screenshots and chats.** This repo is public. Never commit a real URL or token.
+5. **GitHub Pages shares one origin.** Every project under `abhinavb66.github.io` runs on the same origin, so script on any of them can read `localStorage['ha.token']`, and HA's CORS allowance covers them all.
+6. **Browser history keeps the full URL.** It records the fragment, token included, when you navigate, before the page strips it.
+7. **Keep the URL out of screenshots and chats.** This repo is public. Never commit a real URL or token.
 
 If the URL leaks, rotate the token (see above).

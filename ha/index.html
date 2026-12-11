@@ -12,6 +12,7 @@
   #app { display: grid; grid-template-rows: 1fr auto auto; block-size: 100%; padding: 12px 16px 8px; gap: 8px; }
   #app[hidden], [hidden] { display: none !important; }
   .panel { min-block-size: 0; overflow-y: auto; display: grid; align-content: start; gap: 10px; }
+  .card:focus { outline: none; box-shadow: 0 0 0 3px #fff; background: #3a3a3c; }
   .card { padding: 10px 18px; border-radius: 20px; background: #1c1c1e; display: flex; justify-content: space-between; gap: 12px; }
   .card span:last-child { color: #aeaeb2; text-align: end; }
   .warn span:last-child { color: #ffd60a; }
@@ -24,8 +25,9 @@
   #tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   #tabs button[aria-selected="true"] { background: #fff; color: #000; }
   #tabs button[aria-selected="true"]:focus { border-color: #0a84ff; }
-  #status { color: #aeaeb2; font-size: 0.6em; text-align: center; }
-  #probe { font-size: 0.5em; }
+  #bar { text-align: center; }
+  #status { color: #aeaeb2; font-size: 22px; }
+  #probe { font-size: 18px; }
   #setup { display: grid; align-content: center; gap: 16px; block-size: 100%; padding: 24px; }
   #setup h1 { margin: 0; font-size: 1.2em; }
   #help { color: #aeaeb2; font-size: 0.8em; }
@@ -34,7 +36,7 @@
 <body>
 <div id="setup" hidden>
   <h1>Home Assistant</h1>
-  <div>Not set up</div>
+  <div id="setupMsg">Not set up</div>
   <div id="help">Open this app from the URL with #url=…&amp;token=… once.</div>
 </div>
 <div id="app" hidden>
@@ -42,8 +44,8 @@
     <div class="row" id="rooms"></div>
     <div id="plants" class="stack"></div>
     <div id="tvs" class="stack"></div>
-    <div class="card" id="cat" hidden></div>
-    <div class="card" id="basil"></div>
+    <div class="card" id="cat" tabindex="0" hidden></div>
+    <div class="card" id="basil" tabindex="0"></div>
   </section>
   <section class="panel" id="problems" hidden></section>
   <section class="panel" id="controls" hidden></section>
@@ -52,7 +54,7 @@
     <button role="tab" data-tab="problems" aria-selected="false">Problems</button>
     <button role="tab" data-tab="controls" aria-selected="false">Controls</button>
   </div>
-  <div><span id="status" aria-live="polite">Connecting…</span> <span id="probe"></span></div>
+  <div id="bar"><span id="status" aria-live="polite">Connecting…</span> <span id="probe"></span></div>
 </div>
 <script type="module">
   import { readSetup, clearSetup } from './setup.mjs';
@@ -68,14 +70,17 @@
   } else {
     $('app').hidden = false;
     const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-    const card = (l, r, cls = '') => { const c = el('div', 'card ' + cls); c.append(el('span', '', l), el('span', '', r)); return c; };
+    const card = (l, r, cls = '') => { const c = el('div', 'card ' + cls); c.tabIndex = 0; c.append(el('span', '', l), el('span', '', r)); return c; };
     const status = (t) => { $('status').textContent = t; };
 
     let states = null, last = null, stop = null, flash = null, isDead = false, seq = 0, applied = 0, pollSeq = 0;
-    const dead = () => { isDead = true; clearSetup(localStorage); stop?.(); status('Token rejected'); };
+    const dead = () => { isDead = true; clearSetup(localStorage); stop?.(); $('app').hidden = true; $('setupMsg').textContent = 'Token rejected'; $('setup').hidden = false; };
 
     const render = () => {
       if (!states) return;
+      // Re-rendering replaces the cards; keep focus on the same position.
+      const a = document.activeElement, host = a?.closest?.('.panel > div, #problems, #plants, #tvs, #rooms');
+      const at = host && a.classList.contains('card') ? [host.id, [...host.children].indexOf(a)] : null;
       const now = new Date();
       $('rooms').replaceChildren(...rooms(states, cfg).map((r) => card(r.name, `${r.temp} ${r.humidity}`)));
       $('plants').replaceChildren(...plants(states, cfg).map((p) => card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}`, p.label === 'Water now' ? 'warn' : '')));
@@ -87,6 +92,7 @@
       const ps = problems(states, cfg, now);
       $('problems').replaceChildren(...(ps.length ? ps.map((p) => card(p.text, '', 'warn')) : [card('All good', '')]));
       document.querySelector('[data-tab=problems]').textContent = `Problems (${ps.length})`;
+      if (at) $(at[0])?.children[at[1]]?.focus({ preventScroll: true });
     };
 
     // Drop results requested before the latest applied one (a slow poll must not overwrite a newer refresh).
@@ -117,6 +123,11 @@
     }));
 
     // Controls
+    const flashMsg = (t) => {
+      flash = true;
+      status(t);
+      setTimeout(() => { flash = null; showStatus(); }, 3000);
+    };
     const gate = confirmGate();
     for (const c of cfg.controls) {
       const b = el('button', '', c.label);
@@ -130,15 +141,17 @@
         }
         clearTimeout(timer);
         b.textContent = c.label;
+        b.disabled = true;
         try {
           await callService(creds, c.domain, c.service, { entity_id: c.entity_id });
         } catch (err) {
           if (err instanceof AuthError) return dead();
-          flash = true;
-          status(`Failed: ${c.label}`);
-          setTimeout(() => { flash = null; showStatus(); }, 3000);
+          flashMsg(`Failed: ${c.label}`);
           return;
+        } finally {
+          b.disabled = false;
         }
+        flashMsg(`Done: ${c.label}`);
         // The action took effect; a failed refresh is just a poll error.
         const req = ++seq;
         try {

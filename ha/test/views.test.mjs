@@ -26,12 +26,12 @@ test('plant thresholds', () => {
 
 test('roku standby is off', () => {
   const s = mk({ 'media_player.bedroom_roku': 'standby' });
-  assert.deepEqual(tvs(s, cfg)[0], { name: 'Bedroom', on: false, title: null });
+  assert.deepEqual(tvs(s, cfg)[0], { name: 'Bedroom TV', on: false, title: null });
 });
 
 test('playing shows media_title', () => {
   const s = mk({ 'media_player.living_room_tv': { state: 'playing', attributes: { media_title: 'Severance' } } });
-  assert.deepEqual(tvs(s, cfg)[1], { name: 'Living room', on: true, title: 'Severance' });
+  assert.deepEqual(tvs(s, cfg)[1], { name: 'Living room TV', on: true, title: 'Severance' });
 });
 
 test('cat timer active vs idle', () => {
@@ -80,6 +80,11 @@ test("yesterday's slot counts after midnight", () => {
 test('never-triggered automation is missed', () => {
   const s = mk(okAutos(Object.fromEntries([auto('cat', 'youtube_wakeup_start', null)])));
   assert.equal(problems(s, cfg, D(9, 9))[0].text, "Morning cat TV didn't run");
+});
+
+test('battery name already ending in Battery is not doubled', () => {
+  const s = mk({ ...okAutos(), 'sensor.d': { state: '12', attributes: { device_class: 'battery', friendly_name: 'Front door Battery' } } });
+  assert.deepEqual(problems(s, cfg, D(9, 9)), [{ kind: 'battery', text: 'Front door battery 12%' }]);
 });
 
 test('low battery', () => {

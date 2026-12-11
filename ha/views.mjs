@@ -58,7 +58,7 @@ export const problems = (states, cfg, now) => {
     .map((p) => ({ kind: 'plant', text: `Water the ${p.name} (${p.pct}%)` }));
   const name = (e) => e.attributes?.friendly_name || e.entity_id;
   const battery = all.filter((e) => e.attributes?.device_class === 'battery' && num(states, e.entity_id) < 20 && num(states, e.entity_id) !== null)
-    .map((e) => ({ kind: 'battery', text: `${name(e)} battery ${num(states, e.entity_id)}%` }));
+    .map((e) => ({ kind: 'battery', text: `${name(e).replace(/\s*battery$/i, '')} battery ${num(states, e.entity_id)}%` }));
   for (const e of all) {
     if (e.state === 'unavailable' && !e.entity_id.startsWith('automation.') && !(cfg.ignoreUnavailable ?? []).includes(e.entity_id)) {
       offline.push({ kind: 'offline', text: `${name(e)} offline` });

@@ -9,8 +9,8 @@ export default {
   ],
   growLight: 'light.living_room_basil_light',
   tvs: [
-    { name: 'Bedroom', entity: 'media_player.bedroom_roku' },
-    { name: 'Living room', entity: 'media_player.living_room_tv' },
+    { name: 'Bedroom TV', entity: 'media_player.bedroom_roku' },
+    { name: 'Living room TV', entity: 'media_player.living_room_tv' },
   ],
   timers: ['timer.cat_cartons'],
   watch: [

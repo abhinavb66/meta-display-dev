@@ -3,7 +3,7 @@ export class AuthError extends Error {}
 const headers = (token) => ({ Authorization: `Bearer ${token}` });
 
 export async function fetchStates({ url, token }, fetchFn = fetch) {
-  const res = await fetchFn(`${url}/api/states`, { headers: headers(token) });
+  const res = await fetchFn(`${url}/api/states`, { headers: headers(token), signal: AbortSignal.timeout?.(10000) });
   if (res.status === 401) throw new AuthError('Unauthorized');
   if (!res.ok) throw new Error(`HA returned ${res.status}`);
   return new Map((await res.json()).map((s) => [s.entity_id, s]));
@@ -14,6 +14,7 @@ export async function callService({ url, token }, domain, service, data = {}, fe
     method: 'POST',
     headers: { ...headers(token), 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
+    signal: AbortSignal.timeout?.(10000),
   });
   if (res.status === 401) throw new AuthError('Unauthorized');
   if (!res.ok) throw new Error(`HA returned ${res.status}`);

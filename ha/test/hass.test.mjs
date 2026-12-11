@@ -119,3 +119,19 @@ test('two concurrent polls both 401 call onAuthError once', async () => {
   await sleep(10);
   assert.equal(auth, 1);
 });
+
+test('callService throws AuthError on 401', async () => {
+  await assert.rejects(callService(creds, 'scene', 'turn_on', {}, fakeFetch(resp(401, {}))), AuthError);
+});
+
+test('fetch timeout (abort) reaches onError and polling continues', async () => {
+  const abort = Object.assign(new Error('The operation was aborted'), { name: 'TimeoutError' });
+  const f = fakeFetch(abort);
+  let errors = 0;
+  const stop = startPolling(creds, { onStates() {}, onError: () => errors++, onAuthError() {} },
+    { intervalMs: 1, fetchFn: f, doc: makeDoc() });
+  await sleep(30);
+  stop();
+  assert.ok(errors >= 2);
+  assert.ok(f.calls.length >= 2, 'polling continued after abort');
+});

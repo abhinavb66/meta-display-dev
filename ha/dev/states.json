@@ -12,10 +12,20 @@
   {"entity_id":"light.living_room_basil_light","state":"on","attributes":{"friendly_name":"Basil light"},"last_changed":"2026-12-10T06:00:00+00:00"},
   {"entity_id":"media_player.bedroom_roku","state":"standby","attributes":{"friendly_name":"Bedroom Roku"},"last_changed":"2026-12-10T01:00:00+00:00"},
   {"entity_id":"media_player.living_room_tv","state":"playing","attributes":{"friendly_name":"Living room TV","media_title":"Severance"},"last_changed":"2026-12-10T07:45:00+00:00"},
-  {"entity_id":"timer.cat_cartons","state":"idle","attributes":{"friendly_name":"Cat cartons"},"last_changed":"2026-12-10T07:00:00+00:00"},
+  {"entity_id":"timer.cat_cartons","state":"active","attributes":{"friendly_name":"Cat cartons","finishes_at":"2030-01-01T00:00:00+00:00"},"last_changed":"2026-12-10T07:00:00+00:00"},
   {"entity_id":"automation.morning_cat_tv","state":"on","attributes":{"id":"youtube_wakeup_start","friendly_name":"Morning cat TV","last_triggered":"2026-12-08T13:30:00+00:00"},"last_changed":"2026-12-01T00:00:00+00:00"},
   {"entity_id":"automation.basil_light_on","state":"on","attributes":{"id":"1793673858789","friendly_name":"Basil light on","last_triggered":"2026-12-10T15:00:00+00:00"},"last_changed":"2026-12-01T00:00:00+00:00"},
   {"entity_id":"automation.basil_light_off","state":"on","attributes":{"id":"1793673917649","friendly_name":"Basil light off","last_triggered":"2026-12-10T03:00:00+00:00"},"last_changed":"2026-12-01T00:00:00+00:00"},
-  {"entity_id":"sensor.front_door_battery","state":"12","attributes":{"friendly_name":"Front door battery","device_class":"battery","unit_of_measurement":"%"},"last_changed":"2026-12-10T08:00:00+00:00"},
-  {"entity_id":"sensor.garage_motion","state":"unavailable","attributes":{"friendly_name":"Garage motion"},"last_changed":"2026-12-09T20:00:00+00:00"}
+  {"entity_id":"sensor.front_door_battery","state":"12","attributes":{"friendly_name":"Front door Battery","device_class":"battery","unit_of_measurement":"%"},"last_changed":"2026-12-10T08:00:00+00:00"},
+  {"entity_id":"sensor.garage_motion","state":"unavailable","attributes":{"friendly_name":"Garage motion"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_01","state":"unavailable","attributes":{"friendly_name":"Test sensor 01"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_02","state":"unavailable","attributes":{"friendly_name":"Test sensor 02"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_03","state":"unavailable","attributes":{"friendly_name":"Test sensor 03"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_04","state":"unavailable","attributes":{"friendly_name":"Test sensor 04"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_05","state":"unavailable","attributes":{"friendly_name":"Test sensor 05"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_06","state":"unavailable","attributes":{"friendly_name":"Test sensor 06"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_07","state":"unavailable","attributes":{"friendly_name":"Test sensor 07"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_08","state":"unavailable","attributes":{"friendly_name":"Test sensor 08"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_09","state":"unavailable","attributes":{"friendly_name":"Test sensor 09"},"last_changed":"2026-12-09T20:00:00+00:00"},
+  {"entity_id":"sensor.test_dead_10","state":"unavailable","attributes":{"friendly_name":"Test sensor 10"},"last_changed":"2026-12-09T20:00:00+00:00"}
 ]
