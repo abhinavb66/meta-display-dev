@@ -79,7 +79,7 @@ If the URL leaks:
 2. Create a new one and build a new URL (Setup, steps 2 and 3).
 3. Paste it into the Meta AI app again (Setup, step 4).
 
-Once the old token is gone, HA answers 401. On its next poll the app notices, `Token rejected` and clears the copy it stored.
+Once the old token is gone, HA answers 401. On its next poll the app notices, shows `Token rejected` and clears the copy it stored.
 
 ## Security model
 
