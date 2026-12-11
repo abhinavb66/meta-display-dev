@@ -82,6 +82,7 @@
 
     const p = s.pending;
     $('ask').hidden = !p;
+    document.querySelector('main').inert = !!p; // keep hidden controls unreachable behind the overlay
     if (p && p.id !== pendingId) {
       $('tool').textContent = p.tool;
       $('sum').textContent = p.summary;
