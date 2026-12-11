@@ -241,6 +241,20 @@
       }
     }));
 
+    // Spatial navigation (arrow keys / glasses D-pad) only enters a scrolling panel that is itself
+    // focusable, so make each panel a stop and hand focus straight on to its lowest fully visible item.
+    for (const p of document.querySelectorAll('.panel')) {
+      p.tabIndex = 0;
+      p.addEventListener('focus', () => {
+        const box = p.getBoundingClientRect();
+        const seen = [...p.querySelectorAll('.card, button, textarea')].filter((e) => {
+          const r = e.getBoundingClientRect();
+          return r.height && r.top >= box.top && r.bottom <= box.bottom;
+        });
+        seen.at(-1)?.focus();
+      });
+    }
+
     // Controls
     let flashTimer, disarm = null;
     let refresh;
