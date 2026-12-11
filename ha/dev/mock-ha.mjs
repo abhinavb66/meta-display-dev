@@ -83,10 +83,14 @@ server.on('upgrade', (req, sock) => {
     }
   };
   sock.on('data', (d) => {
+    try { onData(d); } catch { sock.destroy(); }
+  });
+  const onData = (d) => {
     buf = Buffer.concat([buf, d]);
     for (;;) {
       if (buf.length < 2) return;
       let len = buf[1] & 127, off = 2;
+      if (!(buf[1] & 128) || len === 127) throw new Error('unmasked or 64-bit frame');
       if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
       if (buf.length < off + 4 + len) return;
       const mask = buf.subarray(off, off + 4), op = buf[0] & 15;
@@ -95,7 +99,7 @@ server.on('upgrade', (req, sock) => {
       if (op === 8) return sock.end(Buffer.from([0x88, 0]));
       if (op === 1) onMsg(JSON.parse(data.toString())).catch(() => {});
     }
-  });
+  };
   const end = () => clearInterval(timer);
   sock.on('close', end); sock.on('error', end);
   send({ type: 'auth_required', ha_version: 'mock' });

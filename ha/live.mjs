@@ -12,6 +12,10 @@ export function startLive(creds, { onStates, onError, onAuthError },
   const closeSocket = () => { const s = ws; ws = null; clearTimeout(trailing); trailing = null; try { s?.close(); } catch {} };
   const drop = (s, err) => { // connection lost (not auth): report and retry
     if (stopped || s !== ws) return;
+    fail(err);
+    try { s.close(); } catch {}
+  };
+  const fail = (err) => {
     ws = null;
     clearTimeout(trailing); trailing = null;
     onError(err);
@@ -20,7 +24,9 @@ export function startLive(creds, { onStates, onError, onAuthError },
   function connect() {
     reconnect = null;
     if (stopped || doc.hidden || ws) return;
-    const s = ws = new WebSocketImpl(creds.url.replace(/^http/, 'ws') + '/api/websocket');
+    map = null;
+    let s;
+    try { s = ws = new WebSocketImpl(creds.url.replace(/^http/, 'ws') + '/api/websocket'); } catch (err) { return fail(err); }
     const send = (m) => s.send(JSON.stringify(m));
     s.onmessage = (e) => {
       if (stopped || s !== ws) return;
@@ -29,7 +35,10 @@ export function startLive(creds, { onStates, onError, onAuthError },
       if (m.type === 'auth_required') send({ type: 'auth', access_token: creds.token });
       else if (m.type === 'auth_invalid') { stop(); onAuthError(); }
       else if (m.type === 'auth_ok') { send({ id: 1, type: 'get_states' }); send({ id: 2, type: 'subscribe_events', event_type: 'state_changed' }); }
-      else if (m.type === 'result' && m.id === 1 && m.success) { map = new Map(m.result.map((x) => [x.entity_id, x])); emit(); }
+      else if (m.type === 'result' && m.id === 1) {
+        if (!m.success || !Array.isArray(m.result)) return drop(s, new Error('get_states failed'));
+        map = new Map(m.result.map((x) => [x.entity_id, x])); emit();
+      }
       else if (m.type === 'event' && map && m.event?.data) {
         const { entity_id, new_state } = m.event.data;
         if (new_state) map.set(entity_id, new_state); else map.delete(entity_id);

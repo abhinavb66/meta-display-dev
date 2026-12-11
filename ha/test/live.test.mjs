@@ -126,3 +126,53 @@ test('token is never logged', () => {
   } finally { Object.assign(console, orig); }
   assert.ok(!seen.join('\n').includes('secret-token'));
 });
+
+test('constructor throw routes to onError and schedules reconnect', async () => {
+  let n = 0;
+  const calls = { errors: 0 };
+  const sockets = [];
+  class W { constructor(u) { if (n++ === 0) throw new Error('SecurityError'); this.sent = []; sockets.push(this); } send() {} close() {} }
+  const stop = startLive(creds, { onStates() {}, onError: () => calls.errors++, onAuthError() {} },
+    { WebSocketImpl: W, doc: makeDoc(), reconnectMs: 5 });
+  assert.equal(calls.errors, 1);
+  await sleep(30);
+  assert.equal(sockets.length, 1);
+  stop();
+});
+
+test('old socket is ignored after reconnect; new socket handshakes again', async () => {
+  const { sockets, calls } = setup();
+  const old = sockets[0];
+  ready(old);
+  old.drop();
+  await sleep(30);
+  assert.equal(sockets.length, 2);
+  const [states, errors] = [calls.states.length, calls.errors];
+  old.push({ type: 'auth_required' }); old.push(change('sensor.a', '5')); old.drop();
+  await sleep(30);
+  assert.equal(calls.states.length, states);
+  assert.equal(calls.errors, errors);
+  assert.equal(sockets.length, 2);
+  assert.deepEqual(old.sent.length, 3); // nothing sent after the swap
+  ready(sockets[1]);
+  assert.deepEqual(sockets[1].sent.map((m) => m.type), ['auth', 'get_states', 'subscribe_events']);
+  assert.equal(calls.states.length, states + 1);
+});
+
+test('drop while hidden does not schedule a reconnect', async () => {
+  const { sockets, doc } = setup();
+  doc.hidden = true; // no visibilitychange event, socket still current
+  sockets[0].drop();
+  doc.hidden = false;
+  await sleep(30);
+  assert.equal(sockets.length, 1);
+});
+
+test('failed get_states is an error and reconnects', async () => {
+  const { sockets, calls } = setup();
+  sockets[0].push({ type: 'result', id: 1, success: false });
+  assert.equal(calls.errors, 1);
+  assert.equal(calls.states.length, 0);
+  await sleep(30);
+  assert.equal(sockets.length, 2);
+});
