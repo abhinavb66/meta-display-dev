@@ -79,8 +79,8 @@
     const render = () => {
       if (!states) return;
       // Re-rendering replaces the cards; keep focus on the same position.
-      const a = document.activeElement, host = a?.closest?.('.panel > div, #problems, #plants, #tvs, #rooms');
-      const at = host && a.classList.contains('card') ? [host.id, [...host.children].indexOf(a)] : null;
+      const a = document.activeElement, host = a?.parentElement;
+      const at = host?.id && a.classList.contains('card') ? [host.id, [...host.children].indexOf(a)] : null;
       const now = new Date();
       $('rooms').replaceChildren(...rooms(states, cfg).map((r) => card(r.name, `${r.temp} ${r.humidity}`)));
       $('plants').replaceChildren(...plants(states, cfg).map((p) => card(p.name, `${p.pct ?? '—'}${p.pct === null ? '' : '%'} ${p.label}`, p.label === 'Water now' ? 'warn' : '')));
@@ -106,7 +106,7 @@
     let isOffline = false;
     stop = startPolling(creds, {
       onStates: (m, at) => onStates(m, at, pollSeq),
-      onError: () => { isOffline = true; if (!flash) offline(); },
+      onError: () => { if (pollSeq < applied) return; isOffline = true; if (!flash) offline(); },
       onAuthError: dead,
     }, { fetchFn: (...a) => { pollSeq = ++seq; return fetch(...a); } });
     // Keep the "Xs ago" fresh.
@@ -123,10 +123,12 @@
     }));
 
     // Controls
+    let flashTimer, disarm = null;
     const flashMsg = (t) => {
       flash = true;
       status(t);
-      setTimeout(() => { flash = null; showStatus(); }, 3000);
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => { flash = null; showStatus(); }, 3000);
     };
     const gate = confirmGate();
     for (const c of cfg.controls) {
@@ -134,6 +136,8 @@
       let timer;
       b.addEventListener('click', async () => {
         if (c.confirm && !gate(c.entity_id)) {
+          disarm?.();
+          disarm = () => { clearTimeout(timer); b.textContent = c.label; };
           b.textContent = 'Tap again';
           clearTimeout(timer);
           timer = setTimeout(() => { b.textContent = c.label; }, 3000);
@@ -158,6 +162,7 @@
           onStates(await fetchStates(creds), new Date(), req);
         } catch (err) {
           if (err instanceof AuthError) return dead();
+          if (req < applied) return;
           isOffline = true;
           if (!flash) offline();
         }
