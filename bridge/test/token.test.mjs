@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadOrCreateToken, tokenMatches } from '../token.mjs';
@@ -19,4 +19,18 @@ test('tokenMatches', () => {
   assert.equal(tokenMatches('abc', ''), false);
   assert.equal(tokenMatches('abc', undefined), false);
   assert.equal(tokenMatches('a'.repeat(3), 'é'.repeat(3)), false);
+});
+
+test('empty or whitespace token file is replaced', () => {
+  for (const c of ['', '  \n']) {
+    const p = join(mkdtempSync(join(tmpdir(), 'tok-')), '.token');
+    writeFileSync(p, c);
+    const t = loadOrCreateToken(p);
+    assert.match(t, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(loadOrCreateToken(p), t);
+  }
+});
+
+test('tokenMatches rejects empty expected', () => {
+  assert.equal(tokenMatches('', ''), false);
 });

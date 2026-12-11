@@ -4,10 +4,16 @@ const MAX_EVENTS = 200;
 const MAX_TEXT = 200;
 const cap = (s) => String(s).slice(0, MAX_TEXT);
 
-function summarize(tool, input) {
-  if (tool === 'Bash') return cap(input.command);
-  if (['Edit', 'Write', 'Read'].includes(tool)) return cap(input.file_path);
-  return cap(JSON.stringify(input));
+const MAX_SUMMARY = 1500;
+const capSummary = (s) => {
+  s = String(s);
+  return s.length > MAX_SUMMARY ? `${s.slice(0, MAX_SUMMARY)}… [truncated, ${s.length - MAX_SUMMARY} more chars]` : s;
+};
+
+function summarize(tool, input, c = cap) {
+  if (tool === 'Bash') return c(input.command);
+  if (['Edit', 'Write', 'Read'].includes(tool)) return c(input.file_path);
+  return c(JSON.stringify(input));
 }
 
 export function createSession({ cwd, queryFn = query, approvalTimeoutMs = 300_000 }) {
@@ -35,14 +41,14 @@ export function createSession({ cwd, queryFn = query, approvalTimeoutMs = 300_00
       new Promise((resolve) => {
         clearPending(t, deny('Superseded'));
         const timer = setTimeout(() => clearPending(t, deny('No answer within timeout')), approvalTimeoutMs);
-        t.pending = { id: toolUseID, tool, summary: summarize(tool, input), input, resolve, timer };
+        t.pending = { id: toolUseID, tool, summary: summarize(tool, input, capSummary), input, resolve, timer };
         signal?.addEventListener('abort', () => t.pending?.id === toolUseID && clearPending(t, deny('Aborted')), { once: true });
       });
   }
 
   async function run(t, text) {
     try {
-      const options = { cwd, permissionMode: 'default', canUseTool: canUseTool(t), abortController: t.abort };
+      const options = { cwd, permissionMode: 'default', canUseTool: canUseTool(t), abortController: t.abort, settingSources: [] };
       if (sessionId) options.resume = sessionId;
       for await (const m of queryFn({ prompt: text, options })) {
         if (turn !== t) break; // stopped

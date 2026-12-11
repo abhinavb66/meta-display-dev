@@ -131,3 +131,23 @@ test('caps event buffer', async () => {
   assert.equal(ev.length, 200);
   assert.equal(ev.at(-1).id, 250);
 });
+
+test('ignores settings files', async () => {
+  const calls = [];
+  const s = createSession({ cwd: 'c', queryFn: fake(msgs(result), calls) });
+  s.prompt('a'); await tick();
+  assert.deepEqual(calls[0].options.settingSources, []);
+});
+
+test('pending summary has its own cap and truncation marker', async () => {
+  for (const [n, want] of [[2000, 'x'.repeat(1500) + '… [truncated, 500 more chars]'], [300, 'x'.repeat(300)]]) {
+    let p;
+    const s = createSession({ cwd: 'c', queryFn: ({ options }) => (async function* () {
+      p = options.canUseTool('Bash', { command: 'x'.repeat(n) }, { signal: options.abortController.signal, toolUseID: 't1' });
+      await new Promise(() => {});
+    })() });
+    s.prompt('q'); await tick();
+    assert.equal(s.state(0).pending.summary, want);
+    s.stop(); await p;
+  }
+});

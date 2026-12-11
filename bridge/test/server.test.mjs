@@ -70,3 +70,12 @@ test('decide unknown id -> 404, stop -> 200', async () => {
   assert.equal((await post('decide', { id: 'nope', allow: true })).status, 404);
   assert.equal((await post('stop', '')).status, 200);
 });
+
+test('empty token server still 404s on //state', async () => {
+  const s = createServer({ token: '', session, publicDir: tmpdir() });
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  try {
+    const r = await fetch(`http://127.0.0.1:${s.address().port}/.//state`);
+    assert.equal(r.status, 404);
+  } finally { s.close(); }
+});

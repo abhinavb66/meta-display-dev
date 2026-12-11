@@ -71,9 +71,9 @@ Remove-Item bridge\.token
 ## Security model
 
 1. **Secret URL is the only lock.** The URL is `https://<laptop>.<tailnet>.ts.net/<token>/`. The token is 256 random bits, so it can't be guessed. Anyone who has the URL has full control: they can send prompts and also approve tool uses, because Allow goes through the same URL. Keep it out of screenshots and chats.
-2. **Allow protects you from Claude, not from a URL holder.** Edits, commands and other changes wait for a tap on Allow, and pending requests auto-deny after 5 minutes. That stops Claude doing something you didn't expect. It does not stop someone who has the URL. In default permission mode, Claude Code doesn't ask for read-only tools, so reading and searching files in the project may happen without asking.
+2. **Allow protects you from Claude, not from a URL holder.** Edits, commands and other changes wait for a tap on Allow, and pending requests auto-deny after 5 minutes. That stops Claude doing something you didn't expect. It does not stop someone who has the URL. In default permission mode, Claude Code doesn't ask for read-only tools, so reading and searching files may happen without asking. Bridge sessions ignore your Claude Code settings files (allow rules, hooks, CLAUDE.md), so every edit or command waits for the glasses — and project CLAUDE.md is not loaded.
 3. **Off by default.** The bridge only answers while `npm start` and `tailscale funnel` are both running.
-4. **Narrow start.** Claude starts in the `--cwd` folder. That is not a sandbox: it can reach other paths, but only through tools you Allow. The server listens on `127.0.0.1`, so other devices on your Wi-Fi can't reach it directly.
+4. **Narrow start.** Claude starts in the `--cwd` folder. That is not a sandbox: read-only tools (reading and searching files) can run without asking, including outside the start folder; edits and commands wait for Allow. The server listens on `127.0.0.1`, so other devices on your Wi-Fi can't reach it directly.
 
 If the URL leaks, rotate the token (see above). Meta's app also stores the URL. If that matters later, add a PIN screen, or use Tailscale without Funnel if the glasses can join a tailnet.
 
