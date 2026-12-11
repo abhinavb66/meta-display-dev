@@ -28,19 +28,20 @@ tailscale funnel 8787
 
 It should print `https://<laptop>.<tailnet>.ts.net/` pointing at `http://127.0.0.1:8787`.
 
-Then install the bridge dependencies:
+Run every command below from the repo root (the folder that contains `bridge`), unless it says otherwise.
+
+Install the bridge dependencies:
 
 ```powershell
-cd bridge
-npm install
+npm --prefix bridge install
 ```
 
 ## Start
 
-Open two PowerShell windows. In the first, start the bridge. Replace the path with the project Claude should work in.
+Open two PowerShell windows. In the first, start the bridge. Replace the path with the project Claude should start in.
 
 ```powershell
-npm start -- --cwd C:\path\to\project
+npm --prefix bridge start -- --cwd C:\path\to\project
 ```
 
 In the second, start Funnel:
@@ -69,19 +70,19 @@ Remove-Item bridge\.token
 
 ## Security model
 
-1. **Secret URL.** The URL is `https://<laptop>.<tailnet>.ts.net/<token>/`. The token is 256 random bits, so it can't be guessed. Anyone who sees the URL gets in. Keep it out of screenshots and chats.
-2. **Second gate on every action.** Even with the URL, nothing touches the laptop without a tap on Allow. Edits, commands and all other tool uses wait for it. Pending requests auto-deny after 5 minutes.
+1. **Secret URL is the only lock.** The URL is `https://<laptop>.<tailnet>.ts.net/<token>/`. The token is 256 random bits, so it can't be guessed. Anyone who has the URL has full control: they can send prompts and also approve tool uses, because Allow goes through the same URL. Keep it out of screenshots and chats.
+2. **Allow protects you from Claude, not from a URL holder.** Edits, commands and other changes wait for a tap on Allow, and pending requests auto-deny after 5 minutes. That stops Claude doing something you didn't expect. It does not stop someone who has the URL. In default permission mode, Claude Code doesn't ask for read-only tools, so reading and searching files in the project may happen without asking.
 3. **Off by default.** The bridge only answers while `npm start` and `tailscale funnel` are both running.
-4. **Narrow scope.** Claude works only in the `--cwd` folder. The server listens on `127.0.0.1`, so other devices on your Wi-Fi can't reach it directly.
+4. **Narrow start.** Claude starts in the `--cwd` folder. That is not a sandbox: it can reach other paths, but only through tools you Allow. The server listens on `127.0.0.1`, so other devices on your Wi-Fi can't reach it directly.
 
-It does not protect against someone who has both the URL and your glasses or phone. Meta's app also stores the URL. If that matters later, add a PIN screen, or use Tailscale without Funnel if the glasses can join a tailnet.
+If the URL leaks, rotate the token (see above). Meta's app also stores the URL. If that matters later, add a PIN screen, or use Tailscale without Funnel if the glasses can join a tailnet.
 
 Never commit `bridge/.token`. It is in `.gitignore`. This repo is public.
 
 ## First run checklist
 
 - [ ] Tailscale installed, signed in, HTTPS and Funnel enabled.
-- [ ] `npm install` done in `bridge/`.
+- [ ] `npm --prefix bridge install` done.
 - [ ] Bridge and Funnel running. URL pasted into the Meta AI app.
 - [ ] Dictate a prompt on the glasses and get a reply.
 - [ ] Allow one tool use. It runs.
