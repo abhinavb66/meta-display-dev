@@ -1,0 +1,79 @@
+const num = (states, id) => {
+  const s = states.get(id)?.state;
+  const n = s == null || s === '' ? NaN : Number(s);
+  return Number.isFinite(n) ? n : null;
+};
+
+export const rooms = (states, cfg) => cfg.rooms.map((r) => {
+  const t = num(states, r.temp), h = num(states, r.humidity);
+  return { name: r.name, temp: t === null ? '—' : `${Math.round(t)}°`, humidity: h === null ? '—' : `${Math.round(h)}%` };
+});
+
+export const plants = (states, cfg) => cfg.plants.map((p) => {
+  const pct = num(states, p.moisture);
+  const label = pct === null ? '—' : pct < p.low ? 'Water now' : pct < p.low + 10 ? 'Water soon' : 'OK';
+  return { name: p.name, pct, label };
+});
+
+const OFF = new Set(['off', 'standby', 'unavailable', 'unknown']);
+export const tvs = (states, cfg) => cfg.tvs.map((t) => {
+  const e = states.get(t.entity);
+  const on = !!e && !OFF.has(e.state);
+  return { name: t.name, on, title: on ? e.attributes?.media_title ?? null : null };
+});
+
+export const catTimer = (states, cfg, now = Date.now()) => {
+  const e = states.get(cfg.timers[0]);
+  if (e?.state !== 'active') return null;
+  const ms = Date.parse(e.attributes?.finishes_at);
+  return Number.isNaN(ms) ? null : `${Math.max(0, Math.ceil((ms - now) / 60000))} min left`;
+};
+
+// shortcut: uses the glasses' local time zone, not HA's; fine while both are in the same zone. Upgrade: read time_zone from /api/config.
+export const lastDueSlot = (slots, now, graceMin = 0) => {
+  const limit = now.getTime() - graceMin * 60000;
+  let best = null;
+  for (let i = 0; i <= 7; i++) {
+    for (const s of slots) {
+      const [h, m] = s.at.split(':').map(Number);
+      const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, h, m);
+      if (s.days.includes(t.getDay()) && t.getTime() <= limit && t.getTime() > now.getTime() - 7 * 864e5 && (!best || t > best)) best = t;
+    }
+  }
+  return best;
+};
+
+export const problems = (states, cfg, now) => {
+  const all = [...states.values()];
+  const byText = (a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : 0);
+  const missed = [], offline = [];
+  for (const w of cfg.watch ?? []) {
+    const e = all.find((x) => x.entity_id.startsWith('automation.') && x.attributes?.id === w.id);
+    if (!e) { offline.push({ kind: 'offline', text: `${w.name} not found in HA` }); continue; }
+    const due = lastDueSlot(w.slots, now, w.graceMin);
+    const last = Date.parse(e.attributes.last_triggered); // NaN when never run
+    if (due && !(last >= due.getTime())) missed.push({ kind: 'missed', text: `${w.name} didn't run` });
+  }
+  const plant = plants(states, cfg).filter((p) => p.label === 'Water now')
+    .map((p) => ({ kind: 'plant', text: `Water the ${p.name} (${p.pct}%)` }));
+  const name = (e) => e.attributes?.friendly_name || e.entity_id;
+  const battery = all.filter((e) => e.attributes?.device_class === 'battery' && num(states, e.entity_id) < 20 && num(states, e.entity_id) !== null)
+    .map((e) => ({ kind: 'battery', text: `${name(e).replace(/\s*battery$/i, '')} battery ${num(states, e.entity_id)}%` }));
+  for (const e of all) {
+    if (e.state === 'unavailable' && !e.entity_id.startsWith('automation.') && !(cfg.ignoreUnavailable ?? []).includes(e.entity_id)) {
+      offline.push({ kind: 'offline', text: `${name(e)} offline` });
+    }
+  }
+  return [missed, plant, battery, offline].flatMap((l) => l.sort(byText));
+};
+
+// True only on a second call with the same key within 3 s; a different key (or a success) resets.
+export const confirmGate = (clock = Date.now) => {
+  let key = null, at = 0;
+  return (k) => {
+    const now = clock();
+    if (k === key && now - at <= 3000) { key = null; return true; }
+    key = k; at = now;
+    return false;
+  };
+};
