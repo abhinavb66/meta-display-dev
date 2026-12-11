@@ -31,8 +31,11 @@ export function startPolling(creds, { onStates, onError, onAuthError },
     timer = null;
     if (stopped || doc.hidden) return;
     try {
-      onStates(await fetchStates(creds, fetchFn), new Date());
+      const states = await fetchStates(creds, fetchFn);
+      if (stopped) return;
+      onStates(states, new Date());
     } catch (err) {
+      if (stopped) return;
       if (err instanceof AuthError) {
         stop();
         onAuthError();

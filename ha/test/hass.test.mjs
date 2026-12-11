@@ -90,3 +90,32 @@ test('pauses while hidden and resumes on visibilitychange', async () => {
   stop();
   assert.equal(doc.handlers.length, 0, 'listener removed');
 });
+
+test('stop() during an in-flight fetch suppresses callbacks', async () => {
+  let release;
+  const f = async () => { await new Promise((r) => { release = r; }); return resp(200, []); };
+  let states = 0, errors = 0;
+  const stop = startPolling(creds, { onStates: () => states++, onError: () => errors++, onAuthError() {} },
+    { intervalMs: 1, fetchFn: f, doc: makeDoc() });
+  await sleep(5);
+  stop();
+  release();
+  await sleep(10);
+  assert.equal(states, 0);
+  assert.equal(errors, 0);
+});
+
+test('two concurrent polls both 401 call onAuthError once', async () => {
+  const releases = [];
+  const f = async () => { await new Promise((r) => releases.push(r)); return resp(401, {}); };
+  const doc = makeDoc();
+  let auth = 0;
+  startPolling(creds, { onStates() {}, onError() {}, onAuthError: () => auth++ },
+    { intervalMs: 1000, fetchFn: f, doc });
+  doc.handlers.forEach((h) => h()); // visibility flip mid-fetch starts a second poll
+  await sleep(5);
+  assert.equal(releases.length, 2);
+  releases.forEach((r) => r());
+  await sleep(10);
+  assert.equal(auth, 1);
+});
