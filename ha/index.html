@@ -29,6 +29,7 @@
   #ask { inline-size: 100%; font: inherit; color: #fff; background: #1c1c1e; border: 3px solid #3a3a3c; border-radius: 20px; padding: 8px 14px; resize: none; }
   #ask:focus { outline: none; border-color: #fff; }
   #reply { display: block; min-block-size: 3em; overflow-wrap: anywhere; }
+  button:disabled { opacity: .5; }
   #bar { text-align: center; }
   #status { color: #aeaeb2; font-size: 22px; }
   #probe { font-size: 18px; }
@@ -65,8 +66,8 @@
   <section class="panel" id="controls" hidden></section>
   <section class="panel" id="askPanel" hidden>
     <textarea id="ask" rows="2" placeholder="Ask Home Assistant…"></textarea>
-    <div class="row"><button id="send">Send</button><button id="say">Say it</button></div>
-    <div class="card" id="reply" aria-live="polite"></div>
+    <div class="row"><button id="send">Send</button><button id="say" disabled>Say it</button></div>
+    <div class="card" id="reply" tabindex="0" aria-live="polite"></div>
   </section>
   <div id="tabs" role="tablist">
     <button role="tab" data-tab="home" aria-selected="true">Home</button>
@@ -284,10 +285,11 @@
     }
 
     // Ask (local Assist)
+    let lastReply = '';
     $('send').addEventListener('click', async () => {
       const text = $('ask').value.trim();
-      if (!text) return;
-      $('send').disabled = true;
+      if (!text) { $('reply').textContent = 'Type something first'; return; }
+      $('send').disabled = true; $('ask').readOnly = true;
       $('reply').textContent = '…';
       let reply;
       try {
@@ -297,15 +299,16 @@
         $('reply').textContent = "Couldn't reach Assist";
         return;
       } finally {
-        $('send').disabled = false;
+        $('send').disabled = false; $('ask').readOnly = false;
+        if (!isDead) $('send').focus({ preventScroll: true });
       }
-      $('reply').textContent = reply;
+      $('reply').textContent = lastReply = reply;
+      $('say').disabled = false;
       $('ask').value = '';
-      $('send').focus({ preventScroll: true });
       refresh();
     });
     if ('speechSynthesis' in window) {
-      $('say').onclick = () => speechSynthesis.speak(new SpeechSynthesisUtterance($('reply').textContent));
+      $('say').onclick = () => { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(lastReply)); };
     } else $('say').hidden = true;
 
     // Spike probe: can this webview open a WebSocket to HA?

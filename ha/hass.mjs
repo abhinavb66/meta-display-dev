@@ -31,7 +31,7 @@ export async function askAssist({ url, token }, text, fetchFn = fetch) {
   });
   if (res.status === 401) throw new AuthError('Unauthorized');
   if (!res.ok) throw new Error(`HA returned ${res.status}`);
-  return (await res.json()).response?.speech?.plain?.speech ?? '(no reply)';
+  return (await res.json()).response?.speech?.plain?.speech || '(no reply)';
 }
 
 export function startPolling(creds, { onStates, onError, onAuthError },

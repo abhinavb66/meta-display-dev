@@ -170,6 +170,7 @@ test('askAssist posts trimmed text and returns the plain speech', async () => {
 
 test('askAssist falls back when speech is missing', async () => {
   assert.equal(await askAssist(creds, 'hi', fakeFetch(resp(200, { response: {} }))), '(no reply)');
+  assert.equal(await askAssist(creds, 'hi', fakeFetch(resp(200, { response: { speech: { plain: { speech: '' } } } }))), '(no reply)');
 });
 
 test('askAssist maps 401 to AuthError and other failures to Error', async () => {
