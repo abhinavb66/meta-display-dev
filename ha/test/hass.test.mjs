@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchStates, fetchHistory, callService, startPolling, AuthError } from '../hass.mjs';
+import { fetchStates, fetchHistory, callService, askAssist, startPolling, AuthError } from '../hass.mjs';
 
 const creds = { url: 'http://ha.local:8123', token: 'abc' };
 const resp = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
@@ -155,4 +155,30 @@ test('fetchHistory parses minimal_response, drops non-numeric', async () => {
 test('fetchHistory throws AuthError on 401 and Error otherwise', async () => {
   await assert.rejects(fetchHistory(creds, ['x'], new Date(), fakeFetch(resp(401, null))), AuthError);
   await assert.rejects(fetchHistory(creds, ['x'], new Date(), fakeFetch(resp(500, null))), (e) => !(e instanceof AuthError));
+});
+
+test('askAssist posts trimmed text and returns the plain speech', async () => {
+  const f = fakeFetch(resp(200, { response: { speech: { plain: { speech: 'Done' } } } }));
+  assert.equal(await askAssist(creds, '  lights on  ', f), 'Done');
+  const { url, opts } = f.calls[0];
+  assert.equal(url, 'http://ha.local:8123/api/conversation/process');
+  assert.equal(opts.method, 'POST');
+  assert.equal(opts.headers.Authorization, 'Bearer abc');
+  assert.equal(opts.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(opts.body), { text: 'lights on' });
+});
+
+test('askAssist falls back when speech is missing', async () => {
+  assert.equal(await askAssist(creds, 'hi', fakeFetch(resp(200, { response: {} }))), '(no reply)');
+});
+
+test('askAssist maps 401 to AuthError and other failures to Error', async () => {
+  await assert.rejects(askAssist(creds, 'hi', fakeFetch(resp(401, {}))), AuthError);
+  await assert.rejects(askAssist(creds, 'hi', fakeFetch(resp(500, {}))), (e) => !(e instanceof AuthError) && /500/.test(e.message));
+});
+
+test('askAssist rejects empty text without fetching', async () => {
+  const f = fakeFetch(resp(200, {}));
+  await assert.rejects(askAssist(creds, '   ', f), { message: 'empty' });
+  assert.equal(f.calls.length, 0);
 });

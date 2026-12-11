@@ -36,6 +36,14 @@ const server = createServer(async (req, res) => {
         'sensor.calthea_soil_moisture': (x) => (x < 0.1 ? 30 - 15 * x : 60 - 45 * (x - 0.1) / 0.9) };
       return res.writeHead(200, json).end(JSON.stringify(ids.filter((i) => series[i]).map((i) => gen(i, series[i]))));
     }
+    if (req.method === 'POST' && pathname === '/api/conversation/process') {
+      let body = '';
+      for await (const c of req) body += c;
+      let text = '';
+      try { text = String(JSON.parse(body).text ?? ''); } catch {}
+      console.log('assist', text);
+      return res.writeHead(200, json).end(JSON.stringify({ response: { speech: { plain: { speech: `Mock Assist: ${text}` } }, response_type: 'action_done' } }));
+    }
     if (req.method === 'POST' && pathname.startsWith('/api/services/')) {
       console.log('service call', pathname.slice('/api/services/'.length));
       return res.writeHead(200, json).end('[]');

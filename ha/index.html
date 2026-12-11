@@ -22,9 +22,13 @@
   button { font: inherit; color: #fff; background: #2c2c2e; border: 3px solid transparent; border-radius: 24px; padding: 10px 14px; }
   /* Glasses move focus with directional navigation; the focused control must be obvious. */
   button:focus-visible, button:focus { outline: none; border-color: #fff; background: #3a3a3c; }
-  #tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #tabs button { font-size: 20px; padding: 10px 4px; }
   #tabs button[aria-selected="true"] { background: #fff; color: #000; }
   #tabs button[aria-selected="true"]:focus { border-color: #0a84ff; }
+  #ask { inline-size: 100%; font: inherit; color: #fff; background: #1c1c1e; border: 3px solid #3a3a3c; border-radius: 20px; padding: 8px 14px; resize: none; }
+  #ask:focus { outline: none; border-color: #fff; }
+  #reply { display: block; min-block-size: 3em; overflow-wrap: anywhere; }
   #bar { text-align: center; }
   #status { color: #aeaeb2; font-size: 22px; }
   #probe { font-size: 18px; }
@@ -59,17 +63,23 @@
   </section>
   <section class="panel" id="problems" hidden></section>
   <section class="panel" id="controls" hidden></section>
+  <section class="panel" id="askPanel" hidden>
+    <textarea id="ask" rows="2" placeholder="Ask Home Assistant…"></textarea>
+    <div class="row"><button id="send">Send</button><button id="say">Say it</button></div>
+    <div class="card" id="reply" aria-live="polite"></div>
+  </section>
   <div id="tabs" role="tablist">
     <button role="tab" data-tab="home" aria-selected="true">Home</button>
     <button role="tab" data-tab="problems" aria-selected="false">Problems</button>
     <button role="tab" data-tab="controls" aria-selected="false">Controls</button>
+    <button role="tab" data-tab="askPanel" aria-selected="false">Ask</button>
   </div>
   <div id="bar"><span id="status" aria-live="polite">Connecting…</span> <span id="probe"></span></div>
 </div>
 <script type="module">
   import { readSetup, clearSetup } from './setup.mjs';
   import { startLive } from './live.mjs';
-  import { startPolling, fetchStates, fetchHistory, callService, AuthError } from './hass.mjs';
+  import { startPolling, fetchStates, fetchHistory, callService, askAssist, AuthError } from './hass.mjs';
   import cfg from './config.mjs';
   import { rooms, plants, tvs, catTimer, problems, confirmGate, waterForecast, sparkPath, seriesStats } from './views.mjs';
 
@@ -223,11 +233,24 @@
 
     // Controls
     let flashTimer, disarm = null;
+    let refresh;
     const flashMsg = (t) => {
       flash = true;
       status(t);
       clearTimeout(flashTimer);
       flashTimer = setTimeout(() => { flash = null; showStatus(); }, 3000);
+    };
+    // The action took effect; a failed refresh is just a poll error.
+    refresh = async () => {
+      const req = ++seq;
+      try {
+        onStates(await fetchStates(creds), new Date(), req);
+      } catch (err) {
+        if (err instanceof AuthError) return dead();
+        if (req < applied) return;
+        isOffline = true;
+        if (!flash) offline();
+      }
     };
     const gate = confirmGate();
     for (const c of cfg.controls) {
@@ -255,19 +278,35 @@
           b.disabled = false;
         }
         flashMsg(`Done: ${c.label}`);
-        // The action took effect; a failed refresh is just a poll error.
-        const req = ++seq;
-        try {
-          onStates(await fetchStates(creds), new Date(), req);
-        } catch (err) {
-          if (err instanceof AuthError) return dead();
-          if (req < applied) return;
-          isOffline = true;
-          if (!flash) offline();
-        }
+        await refresh();
       });
       $('controls').append(b);
     }
+
+    // Ask (local Assist)
+    $('send').addEventListener('click', async () => {
+      const text = $('ask').value.trim();
+      if (!text) return;
+      $('send').disabled = true;
+      $('reply').textContent = '…';
+      let reply;
+      try {
+        reply = await askAssist(creds, text);
+      } catch (err) {
+        if (err instanceof AuthError) return dead();
+        $('reply').textContent = "Couldn't reach Assist";
+        return;
+      } finally {
+        $('send').disabled = false;
+      }
+      $('reply').textContent = reply;
+      $('ask').value = '';
+      $('send').focus({ preventScroll: true });
+      refresh();
+    });
+    if ('speechSynthesis' in window) {
+      $('say').onclick = () => speechSynthesis.speak(new SpeechSynthesisUtterance($('reply').textContent));
+    } else $('say').hidden = true;
 
     // Spike probe: can this webview open a WebSocket to HA?
     $('probe').textContent = 'WebSocket: …';

@@ -20,6 +20,20 @@ export async function callService({ url, token }, domain, service, data = {}, fe
   if (!res.ok) throw new Error(`HA returned ${res.status}`);
 }
 
+export async function askAssist({ url, token }, text, fetchFn = fetch) {
+  text = text.trim();
+  if (!text) throw new Error('empty');
+  const res = await fetchFn(`${url}/api/conversation/process`, {
+    method: 'POST',
+    headers: { ...headers(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+    signal: AbortSignal.timeout?.(10000),
+  });
+  if (res.status === 401) throw new AuthError('Unauthorized');
+  if (!res.ok) throw new Error(`HA returned ${res.status}`);
+  return (await res.json()).response?.speech?.plain?.speech ?? '(no reply)';
+}
+
 export function startPolling(creds, { onStates, onError, onAuthError },
   { intervalMs = 5000, fetchFn = fetch, doc = document } = {}) {
   let timer = null;
