@@ -12,7 +12,7 @@ Do these in order. Each one waits on the one before it.
 2. On the HA box, install the Tailscale add-on (home-assistant #17). Note HA's `https://…ts.net` name.
 3. Deploy the `http:` config (home-assistant #21), then restart HA.
 4. Create the `glasses` user and its token (home-assistant #19, and `ha/README.md` Setup steps 1 and 2).
-5. Build the app URL (`ha/README.md` Setup step 3). Open it on the laptop first. You should see your rooms. If you see `Token rejected` or `Offline`, fix that before you try the glasses.
+5. Build the app URL (`ha/README.md` Setup step 3). Open it on the laptop first. You should see your rooms. If you see `Token rejected` or `Offline · never connected`, fix that before you try the glasses.
 6. Connect the web app in the Meta AI app (`ha/README.md` Setup step 4).
 
 ## The four questions
@@ -21,11 +21,11 @@ Start with the phone on home Wi-Fi, with Tailscale on.
 
 | # | Question | How to tell | Answer |
 |---|----------|-------------|--------|
-| Q1 | Does the app keep the `#url=…&token=…` part of the link? | The bottom bar says anything other than `Not set up`. | |
-| Q2a | Does HA's `ts.net` name load with Tailscale **on** on the phone? | Rooms show, bar says `Connected`. | |
+| Q1 | Does the app keep the `#url=…&token=…` part of the link? | You get the app, not the `Not set up` screen. | |
+| Q2a | Does HA's `ts.net` name load with Tailscale **on** on the phone? | Rooms show, and the bottom bar starts with `Connected`. | |
 | Q2b | Does it still load with Tailscale **off** on the phone (still on home Wi-Fi)? | Same. | |
 | Q3 | Can the glasses open a WebSocket to HA? | Bottom bar after a few seconds: `WebSocket: ok` or `WebSocket: failed`. | |
-| Q4 | Does it work away from home? | Phone on cellular, Tailscale on. Bar says `Connected` after a refresh. | |
+| Q4 | Does it work away from home? | Phone on cellular, Tailscale on. The bottom bar starts with `Connected`. | |
 
 ## What each answer decides
 
