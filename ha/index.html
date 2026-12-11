@@ -34,7 +34,7 @@
   #series { display: grid; align-content: start; gap: 8px; min-block-size: 0; }
   .ser { font-size: 22px; color: #aeaeb2; }
   .ser svg { display: block; inline-size: 100%; block-size: 120px; background: #1c1c1e; border-radius: 12px; }
-  .ser path { fill: none; stroke: #0a84ff; stroke-width: 3; stroke-linejoin: round; }
+  .ser path { fill: none; stroke: #5ac8fa; stroke-width: 3; stroke-linejoin: round; }
   .ser b { color: #fff; font-weight: normal; }
   #help { color: #aeaeb2; font-size: 0.8em; }
 </style>
@@ -86,7 +86,7 @@
       if (series) {
         c.addEventListener('click', () => openDetail(c, series));
         // preventDefault: otherwise the Enter default action would also click Back, which now has focus.
-        c.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); openDetail(c, series); } });
+        c.addEventListener("keydown", (e) => { if (e.repeat) return; if (e.key === "Enter") { e.preventDefault(); openDetail(c, series); } });
       }
       return c;
     };
@@ -158,10 +158,10 @@
     setInterval(() => { if (!flash && !isDead) (isOffline ? offline() : showStatus()); }, 1000);
 
     // Detail view: replaces the app while open; history is fetched on demand for just that card's entities.
-    let detailOpen = false, opener = null, detailSeq = 0;
+    let detailOpen = false, opener = null, detailSeq = 0, openedAt = 0;
     const openDetail = async (c, series) => {
       opener = [c.parentElement.id, [...c.parentElement.children].indexOf(c)];
-      detailOpen = true;
+      detailOpen = true; openedAt = Date.now();
       const mine = ++detailSeq;
       $('app').hidden = true; $('detail').hidden = false;
       $('series').replaceChildren(el('div', 'ser', 'Loading…'));
@@ -188,6 +188,7 @@
       }));
     };
     $('back').addEventListener('click', () => {
+      if (Date.now() - openedAt < 300) return; // a tap may arrive as keydown then click; don't let it close the view just opened
       detailOpen = false; detailSeq++;
       $('detail').hidden = true; $('app').hidden = false;
       // Cards were replaced by re-renders; refocus the one at the same position.
