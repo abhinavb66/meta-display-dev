@@ -1,6 +1,6 @@
 import http from 'node:http';
-import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadOrCreateToken, tokenMatches } from './token.mjs';
 import { createSession } from './session.mjs';
@@ -71,14 +71,23 @@ export function createServer({ token, session, publicDir }) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const args = process.argv.slice(2);
   const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
-  const cwd = opt('--cwd');
+  // npm runs scripts inside bridge/, so resolve a relative --cwd from where the user typed the command
+  const cwdArg = opt('--cwd');
+  const cwd = cwdArg && resolve(process.env.INIT_CWD ?? process.cwd(), cwdArg);
   const port = Number(opt('--port') ?? 8787);
   if (!cwd) {
     console.error('Usage: node server.mjs --cwd <project dir> [--port 8787]');
     process.exit(1);
   }
+  if (!existsSync(cwd) || !statSync(cwd).isDirectory()) {
+    console.error(`--cwd is not a folder: ${cwd}`);
+    process.exit(1);
+  }
   const token = loadOrCreateToken(join(here, '.token'));
   const server = createServer({ token, session: createSession({ cwd }), publicDir: join(here, 'public') });
   server.listen(port, '127.0.0.1', () =>
-    console.log(`Open https://<your-funnel-host>/${token}/ (run: tailscale funnel ${port})`));
+    {
+    console.log(`Claude starts in: ${cwd}`);
+    console.log(`Open https://<your-funnel-host>/${token}/ (run: tailscale funnel ${port})`);
+  });
 }

@@ -79,3 +79,11 @@ test('empty token server still 404s on //state', async () => {
     assert.equal(r.status, 404);
   } finally { s.close(); }
 });
+
+test('start script rejects a missing --cwd folder without starting', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const here = join(import.meta.dirname, '..', 'server.mjs');
+  const r = spawnSync(process.execPath, [here, '--cwd', join(tmpdir(), 'no-such-folder-xyz')], { encoding: 'utf8', timeout: 10000 });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /--cwd is not a folder/);
+});
