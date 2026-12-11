@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hello Display</title>
+<style>
+  /* Additive-light display: black adds no light, so keep the canvas black and use bounded surfaces. */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; inline-size: 100%; block-size: 100%; background: #000; color: #fff;
+    font: 28px/1.3 system-ui, sans-serif; }
+  main { display: grid; grid-template-rows: auto 1fr auto; gap: 16px; block-size: 100%; padding: 24px; }
+  h1 { margin: 0; font-size: 1.2em; }
+  .card { align-self: center; justify-self: center; padding: 24px 32px; border-radius: 24px;
+    background: #1c1c1e; text-align: center; }
+  #count { display: block; font-size: 3em; font-weight: 700; }
+  .actions { display: flex; gap: 16px; justify-content: center; }
+  button { font: inherit; color: #fff; background: #2c2c2e; border: 3px solid transparent;
+    border-radius: 999px; padding: 12px 28px; }
+  /* Glasses move focus with directional navigation; the focused control must be obvious. */
+  button:focus-visible, button:focus { outline: none; border-color: #fff; background: #3a3a3c; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hello, Display</h1>
+  <div class="card" aria-live="polite">Taps <span id="count">0</span></div>
+  <div class="actions">
+    <button id="add" autofocus>+1</button>
+    <button id="reset">Reset</button>
+    <button id="say">Say it</button>
+  </div>
+</main>
+<script>
+  const out = document.getElementById('count');
+  let n = 0;
+  try { n = Number(localStorage.getItem('count')) || 0; } catch {} // storage can be blocked or cleared
+  const show = () => { out.textContent = n; try { localStorage.setItem('count', n); } catch {} };
+  document.getElementById('add').onclick = () => { n++; show(); };
+  document.getElementById('reset').onclick = () => { n = 0; show(); };
+  const say = document.getElementById('say');
+  if ('speechSynthesis' in window) {
+    say.onclick = () => speechSynthesis.speak(new SpeechSynthesisUtterance(`${n} taps`));
+  } else {
+    say.hidden = true;
+  }
+  show();
+</script>
+</body>
+</html>
