@@ -32,9 +32,11 @@ $ha = [uri]::EscapeDataString('https://homeassistant.<tailnet>.ts.net')
 
 ## What you see
 
-- **Home:** room temperature and humidity, plants, TVs, the grow light, the cat timer.
+- **Home:** room temperature and humidity, plants, TVs, the grow light, the cat timer. Plants that are OK or due soon also show a rough watering forecast (`water in ~6d`), fitted from the last few days of soil history.
+- **7-day history:** tap (or press Enter on) a room or plant card to see a week-long sparkline with min / max / now; Back returns to Home.
 - **Problems:** missed routines, batteries under 20%, offline devices, plants that need water.
 - **Controls:** buttons for scenes, scripts and the basil light. Good Night and TVs Off need two taps (tap, then confirm).
+- **Ask:** type (or dictate) a command like "turn on the lights" and Send. It runs as the non-admin `glasses` user through HA's local Assist; the reply shows on screen and "Say it" reads it aloud.
 
 ## Editing what's shown
 
@@ -68,8 +70,12 @@ http://127.0.0.1:8124/ha/#url=http%3A%2F%2F127.0.0.1%3A8124&token=dev
 Run the tests:
 
 ```powershell
-node --test ha/test/
+node --test "ha/test/*.test.mjs"
 ```
+
+## Live mode (experimental)
+
+Set `live: true` in `ha/config.mjs` to use the HA WebSocket instead of polling. It stays off until the on-device spike confirms WebSockets work on the glasses (the `WebSocket:` line in the footer is that probe).
 
 ## Rotate the token
 

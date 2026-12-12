@@ -1,4 +1,5 @@
 export default {
+  live: false, // WebSocket live updates instead of polling; see README
   rooms: [
     { name: 'Bedroom', temp: 'sensor.zbeacon_th01_temperature', humidity: 'sensor.zbeacon_th01_humidity' },
     { name: 'Living Room', temp: 'sensor.zbeacon_th02_temperature', humidity: 'sensor.zbeacon_th02_humidity' },

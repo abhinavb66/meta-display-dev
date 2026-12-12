@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchStates, callService, startPolling, AuthError } from '../hass.mjs';
+import { fetchStates, fetchHistory, callService, askAssist, startPolling, AuthError } from '../hass.mjs';
 
 const creds = { url: 'http://ha.local:8123', token: 'abc' };
 const resp = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
@@ -16,6 +16,7 @@ const fakeFetch = (...responses) => {
   return fn;
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (ok, ms = 5000) => { for (const t = Date.now(); !ok() && Date.now() - t < ms;) await sleep(1); };
 const makeDoc = (hidden = false) => {
   const doc = { hidden, handlers: [], removed: 0 };
   doc.addEventListener = (t, h) => { if (t === 'visibilitychange') doc.handlers.push(h); };
@@ -30,6 +31,7 @@ test('fetchStates sends bearer and maps by id', async () => {
   assert.equal(f.calls[0].opts.headers.Authorization, 'Bearer abc');
   assert.equal(m.get('light.b').state, 'off');
   assert.equal(m.size, 2);
+  if (AbortSignal.timeout) assert.ok(f.calls[0].opts.signal instanceof AbortSignal);
 });
 
 test('401 throws AuthError', async () => {
@@ -56,7 +58,7 @@ test('fetchStates failure keeps last states', async () => {
   let states = 0, errors = 0;
   const stop = startPolling(creds, { onStates: () => states++, onError: () => errors++, onAuthError() {} },
     { intervalMs: 1, fetchFn: f, doc: makeDoc() });
-  await sleep(30);
+  await until(() => f.calls.length > 2);
   stop();
   assert.equal(states, 1);
   assert.ok(errors >= 1);
@@ -134,4 +136,52 @@ test('fetch timeout (abort) reaches onError and polling continues', async () => 
   stop();
   assert.ok(errors >= 2);
   assert.ok(f.calls.length >= 2, 'polling continued after abort');
+});
+
+test('fetchHistory parses minimal_response, drops non-numeric', async () => {
+  const f = fakeFetch(resp(200, [
+    [{ entity_id: 'sensor.a', state: '50', last_changed: '2026-12-08T00:00:00+00:00' },
+      { state: 'unavailable', last_changed: '2026-12-08T01:00:00+00:00' },
+      { state: '48.5', last_changed: '2026-12-08T02:00:00+00:00' }],
+    [{ entity_id: 'sensor.b', state: '70', last_changed: '2026-12-08T00:00:00+00:00' }],
+  ]));
+  const start = new Date('2026-12-07T00:00:00Z');
+  const m = await fetchHistory(creds, ['sensor.a', 'sensor.b'], start, f);
+  assert.equal(f.calls[0].url, `http://ha.local:8123/api/history/period/${start.toISOString()}?filter_entity_id=sensor.a,sensor.b&minimal_response&no_attributes`);
+  assert.equal(f.calls[0].opts.headers.Authorization, 'Bearer abc');
+  assert.deepEqual(m.get('sensor.a').map((p) => p.v), [50, 48.5]);
+  assert.equal(m.get('sensor.a')[1].t.toISOString(), '2026-12-08T02:00:00.000Z');
+  assert.equal(m.get('sensor.b').length, 1);
+});
+
+test('fetchHistory throws AuthError on 401 and Error otherwise', async () => {
+  await assert.rejects(fetchHistory(creds, ['x'], new Date(), fakeFetch(resp(401, null))), AuthError);
+  await assert.rejects(fetchHistory(creds, ['x'], new Date(), fakeFetch(resp(500, null))), (e) => !(e instanceof AuthError));
+});
+
+test('askAssist posts trimmed text and returns the plain speech', async () => {
+  const f = fakeFetch(resp(200, { response: { speech: { plain: { speech: 'Done' } } } }));
+  assert.equal(await askAssist(creds, '  lights on  ', f), 'Done');
+  const { url, opts } = f.calls[0];
+  assert.equal(url, 'http://ha.local:8123/api/conversation/process');
+  assert.equal(opts.method, 'POST');
+  assert.equal(opts.headers.Authorization, 'Bearer abc');
+  assert.equal(opts.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(opts.body), { text: 'lights on' });
+});
+
+test('askAssist falls back when speech is missing', async () => {
+  assert.equal(await askAssist(creds, 'hi', fakeFetch(resp(200, { response: {} }))), '(no reply)');
+  assert.equal(await askAssist(creds, 'hi', fakeFetch(resp(200, { response: { speech: { plain: { speech: '' } } } }))), '(no reply)');
+});
+
+test('askAssist maps 401 to AuthError and other failures to Error', async () => {
+  await assert.rejects(askAssist(creds, 'hi', fakeFetch(resp(401, {}))), AuthError);
+  await assert.rejects(askAssist(creds, 'hi', fakeFetch(resp(500, {}))), (e) => !(e instanceof AuthError) && /500/.test(e.message));
+});
+
+test('askAssist rejects empty text without fetching', async () => {
+  const f = fakeFetch(resp(200, {}));
+  await assert.rejects(askAssist(creds, '   ', f), { message: 'empty' });
+  assert.equal(f.calls.length, 0);
 });
