@@ -28,6 +28,7 @@ Web Apps run in the browser on the Ray-Ban Display glasses. They can't use the g
 - [ ] Add `<meta name="viewport" content="width=device-width, initial-scale=1">` and size the layout from the viewport. The display is 600×600, but treat that as a size to test at, not a hard-coded layout.
 - [ ] Use real buttons and links. The glasses move focus between visible controls with directional navigation, so you don't need a custom focus manager.
 - [ ] Test on Windows first: Chrome DevTools at 600×600, plus Chrome started with `--enable-spatial-navigation` (arrow keys + Enter) and the Meta Ray-Ban Display Simulator.
+- [ ] **Run the automated checks** before each push: `npm --prefix testing test` (or `-- <page or URL>`). See [testing/README.md](testing/README.md).
 - [ ] **Load the app on the glasses:** Meta AI app → App Settings → Apps → Web Apps → **Connect Web App** → paste the HTTPS URL → Save. The app shows up at the bottom of the app grid on the glasses.
 - [ ] Optional: a [Meta Wearables app manifest](https://wearables.developer.meta.com/docs/develop/webapps/build/app-icons/) sets the app's icon on the glasses. A favicon doesn't.
 - Docs: [Setup](https://wearables.developer.meta.com/docs/develop/webapps/setup/) · [Build](https://wearables.developer.meta.com/docs/develop/webapps/build/overview/) · [Test](https://wearables.developer.meta.com/docs/develop/webapps/test/) · [Release channels](https://wearables.developer.meta.com/docs/develop/webapps/set-up-release-channels/). Ask the Wearables MCP with `search_webapps_docs`.
