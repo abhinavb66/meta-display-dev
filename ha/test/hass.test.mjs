@@ -16,6 +16,7 @@ const fakeFetch = (...responses) => {
   return fn;
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (ok, ms = 5000) => { for (const t = Date.now(); !ok() && Date.now() - t < ms;) await sleep(1); };
 const makeDoc = (hidden = false) => {
   const doc = { hidden, handlers: [], removed: 0 };
   doc.addEventListener = (t, h) => { if (t === 'visibilitychange') doc.handlers.push(h); };
@@ -57,7 +58,7 @@ test('fetchStates failure keeps last states', async () => {
   let states = 0, errors = 0;
   const stop = startPolling(creds, { onStates: () => states++, onError: () => errors++, onAuthError() {} },
     { intervalMs: 1, fetchFn: f, doc: makeDoc() });
-  await sleep(30);
+  await until(() => f.calls.length > 2);
   stop();
   assert.equal(states, 1);
   assert.ok(errors >= 1);
