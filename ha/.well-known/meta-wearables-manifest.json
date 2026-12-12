@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "Home",
+  "description": "Home Assistant at a glance",
+  "appearance": {
+    "theme_color": "#5ac8fa",
+    "icon": { "src": "../icon.svg", "type": "monochrome" }
+  }
+}
