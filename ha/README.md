@@ -70,7 +70,7 @@ http://127.0.0.1:8124/ha/#url=http%3A%2F%2F127.0.0.1%3A8124&token=dev
 Run the tests:
 
 ```powershell
-node --test ha/test/
+node --test "ha/test/*.test.mjs"
 ```
 
 ## Live mode (experimental)

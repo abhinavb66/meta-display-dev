@@ -15,6 +15,6 @@ jobs:
           node-version: 22
       - name: HA app
         # ha/ arrives with the glasses-HA PRs; skip until it exists
-        run: if [ -d ha/test ]; then node --test ha/test/; else echo "no ha/test yet"; fi
+        run: if [ -d ha/test ]; then node --test ha/test/*.test.mjs; else echo "no ha/test yet"; fi
       - name: Bridge
         run: npm ci --prefix bridge && npm --prefix bridge test
