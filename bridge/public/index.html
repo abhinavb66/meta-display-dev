@@ -120,6 +120,7 @@
   const decide = (allow) => () => post('decide', { id: pendingId, allow }).catch(() => {});
   $('allow').onclick = decide(true);
   $('deny').onclick = decide(false);
+  $('msg').focus(); // once, on load; later focus moves are handled in render()
   poll();
 </script>
 </body>
