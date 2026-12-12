@@ -35,6 +35,7 @@ Web Apps run in the browser on the Ray-Ban Display glasses. They can't use the g
 
 ## Claude Code bridge
 - [ ] Optional: drive Claude Code on this laptop from the glasses. Setup and security notes are in [`bridge/README.md`](bridge/README.md).
+- [ ] Optional: watch Home Assistant from the glasses (problems and a few controls). Setup and security notes are in [`ha/README.md`](ha/README.md).
 
 ## Later: native iOS (needs a Mac)
 - Xcode 26.4 needs macOS Tahoe 26.2 or later. Every Apple Silicon Mac (M1 or newer) runs it; Intel Macs, including every Intel Mac mini, mostly don't.
