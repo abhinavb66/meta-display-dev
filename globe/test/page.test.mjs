@@ -21,7 +21,7 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
   });
 
   // Opens the page in its own context; `sent` collects the body of every command.
-  async function open(t, { geolocation, routes = {} } = {}) {
+  async function open(t, { geolocation, routes = {}, prepare } = {}) {
     const context = await browser.newContext({ viewport: { width: 600, height: 600 }, geolocation });
     t.after(() => context.close());
     await context.grantPermissions(geolocation ? ['geolocation'] : []); // an empty list denies everything
@@ -30,6 +30,7 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
     const sent = [];
     page.on('request', (r) => { if (r.url().endsWith('/do')) sent.push(r.postDataJSON()); });
     for (const [glob, handler] of Object.entries(routes)) await page.route(glob, handler);
+    await prepare?.(page);
     await page.goto(url);
     const status = (text) => page.waitForFunction((s) => document.getElementById('status').textContent === s, text);
     const press = (name) => page.getByRole('button', { name, exact: true }).click();
@@ -88,17 +89,41 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
     assert.deepEqual(sent.at(-1), { cmd: 'up' });
   });
 
+  test('an answered pan still blocks the next one for 250 ms', async (t) => {
+    const { page, press } = await open(t);
+    await press('Fly');
+    // The page's clock is frozen and its answers are instant, so machine speed doesn't matter.
+    const counts = await page.evaluate(async () => {
+      let now = performance.now(), sent = 0;
+      performance.now = () => now;
+      const real = window.fetch;
+      window.fetch = async (path, ...rest) => {
+        if (path !== 'do') return real(path, ...rest);
+        sent++;
+        return { ok: true, json: async () => ({ ok: true, text: '' }) };
+      };
+      const press = async () => {
+        document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+        await new Promise((r) => setTimeout(r)); // the answer is handled before this resolves
+        return sent;
+      };
+      const seen = [await press()];
+      now += 249; seen.push(await press());
+      now += 2; seen.push(await press());
+      return seen;
+    });
+    assert.deepEqual(counts, [1, 1, 2]);
+  });
+
   test('presses while a pan is unanswered send nothing', async (t) => {
     const waiting = [];
-    const { page, sent, press } = await open(t, { routes: { '**/do': (route) => { waiting.push(route); } } });
+    const { page, sent, status, press } = await open(t, { routes: { '**/do': (route) => { waiting.push(route); } } });
     await press('Fly');
     await page.keyboard.press('ArrowLeft');
     for (let i = 0; i < 3; i++) { await sleep(300); await page.keyboard.press('ArrowRight'); }
     assert.deepEqual(sent, [{ cmd: 'left' }]);
-    const answered = page.waitForResponse('**/do');
-    await waiting[0].fulfill({ json: { ok: true, text: '' } });
-    await (await answered).finished();
-    await sleep(100); // let the page read the answer
+    await waiting[0].fulfill({ json: { ok: false, text: 'Blocked' } });
+    await status('Blocked'); // the page has read the answer
     const request = page.waitForRequest('**/do');
     await page.keyboard.press('ArrowUp');
     await request;
@@ -132,10 +157,23 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
   });
 
   test('granted location sends its coordinates', async (t) => {
-    const { sent, status, press } = await open(t, { geolocation: { latitude: 37.77, longitude: -122.42 } });
+    const { sent, status, press } = await open(t, { geolocation: { latitude: 51.48, longitude: 0 } });
     await press('Nearest plane');
     await status('nearest');
-    assert.deepEqual(sent, [{ cmd: 'nearest', lat: 37.77, lon: -122.42 }]);
+    assert.deepEqual(sent, [{ cmd: 'nearest', lat: 51.48, lon: 0 }]);
+  });
+
+  test('an unanswered location prompt sends nearest without coordinates', async (t) => {
+    const { page, sent, status, press } = await open(t, { prepare: async (page) => {
+      await page.clock.install();
+      await page.addInitScript(() => { Geolocation.prototype.getCurrentPosition = () => {}; });
+    } });
+    await press('Nearest plane');
+    await status('Working…');
+    assert.deepEqual(sent, []);
+    await page.clock.fastForward(12000);
+    await status('nearest');
+    assert.deepEqual(sent, [{ cmd: 'nearest' }]);
   });
 
   test('three failed frames show Offline, keep the picture, and recover', async (t) => {

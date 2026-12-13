@@ -70,9 +70,12 @@
     } catch { return "Can't reach the laptop"; }
   }
 
-  const locate = () => new Promise((resolve, reject) => {
-    navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000, maximumAge: 60000 });
-  }).then(({ coords }) => ({ lat: coords.latitude, lon: coords.longitude }), () => ({}));
+  const locate = () => Promise.race([
+    new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000, maximumAge: 60000 });
+    }).then(({ coords }) => ({ lat: coords.latitude, lon: coords.longitude }), () => ({})),
+    sleep(12000).then(() => ({})), // the timeout above doesn't count time spent on the permission prompt
+  ]);
 
   let newest = 0;
   async function run(cmd) {
