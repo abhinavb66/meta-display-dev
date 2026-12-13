@@ -18,3 +18,5 @@ jobs:
         run: if [ -d ha/test ]; then node --test ha/test/*.test.mjs; else echo "no ha/test yet"; fi
       - name: Bridge
         run: npm ci --prefix bridge && npm --prefix bridge test
+      - name: Globe
+        run: node --test globe/test/*.test.mjs

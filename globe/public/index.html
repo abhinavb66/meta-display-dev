@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Globe</title>
+<link rel="icon" href="data:,">
+<style>
+  /* Additive-light display: black adds no light, so keep the canvas black and use bounded surfaces. */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; inline-size: 100%; block-size: 100%; background: #000; color: #fff;
+    font: 20px/1.3 system-ui, sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0; }
+  #pic { display: block; inline-size: 100%; block-size: 100%; } /* not positioned, or it would cover the focus ring */
+  #view:focus { outline: 3px solid #fff; outline-offset: -3px; }
+  #view[inert] #pic { transform: translateY(-164px); } /* centres the globe in the space above the menu */
+  #status { position: fixed; inset-block-start: 12px; inset-inline-start: 12px; max-inline-size: 576px;
+    overflow-wrap: anywhere; border-radius: 16px; pointer-events: none; }
+  #status:not(:empty) { background: #1c1c1e; padding: 6px 14px; }
+  #status.off { color: #ff9f0a; }
+  #menu { position: fixed; inset: auto 0 0; background: #000; padding: 8px; display: grid;
+    grid-template-columns: repeat(4, 1fr); grid-auto-rows: 72px; gap: 8px; }
+  button, input { min-inline-size: 0; font: inherit; color: #fff; background: #2c2c2e; border: 3px solid transparent;
+    border-radius: 20px; padding: 4px; }
+  input { grid-column: span 2; background: #1c1c1e; padding: 4px 14px; }
+  input::placeholder { color: #aeaeb2; }
+  /* Glasses move focus with directional navigation; the focused control must be obvious. */
+  button:focus, input:focus { outline: none; border-color: #fff; background: #3a3a3c; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="view" role="application" aria-label="Globe. Arrows move, Enter opens the menu" tabindex="-1" inert><img id="pic" alt=""></div>
+<div id="status" aria-live="polite"></div>
+<div id="menu">
+  <button data-cmd="in">Zoom in</button>
+  <button data-cmd="out">Zoom out</button>
+  <button data-cmd="tilt">Tilt</button>
+  <button data-cmd="world">World</button>
+  <button data-cmd="flights">Planes</button>
+  <button data-cmd="military">Military</button>
+  <button data-cmd="satellites">Satellites</button>
+  <button data-cmd="earthquakes">Quakes</button>
+  <button data-cmd="nearest">Nearest plane</button>
+  <button data-cmd="cockpit">Cockpit</button>
+  <button data-cmd="look">Look</button>
+  <button data-cmd="what">What's this?</button>
+  <input id="place" aria-label="Place name" placeholder="Place name" maxlength="160" autocomplete="off">
+  <button data-cmd="go">Go</button>
+  <button id="fly">Fly</button>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const PAN = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+
+  let offline = false, hint = '', note = '';
+  function show() {
+    $('status').textContent = offline ? 'Offline' : hint || note; // untrusted: never innerHTML
+    $('status').className = offline ? 'off' : '';
+  }
+  function say(text) { note = text; if (text) hint = ''; show(); }
+
+  // Returns the line to show. The timeouts here and in frames() matter when the laptop sleeps: requests then hang.
+  async function post(body, timeout = 30000) {
+    try {
+      const r = await fetch('do', { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
+      if (!r.ok) throw new Error(r.status);
+      return (await r.json()).text;
+    } catch { return "Can't reach the laptop"; }
+  }
+
+  const locate = () => Promise.race([
+    new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000, maximumAge: 60000 });
+    }).then(({ coords }) => ({ lat: coords.latitude, lon: coords.longitude }), () => ({})),
+    sleep(12000).then(() => ({})), // the timeout above doesn't count time spent on the permission prompt
+  ]);
+
+  let newest = 0;
+  async function run(cmd) {
+    const text = $('place').value.trim();
+    if (cmd === 'go' && !text) { say('Enter a place name'); $('place').focus(); return; }
+    const mine = ++newest;
+    say('Working…');
+    const at = cmd === 'nearest' && await locate();
+    if (mine !== newest) return; // a newer command was pressed during the wait
+    const answer = await post({ cmd, ...(cmd === 'go' && { text }), ...at });
+    if (mine === newest) say(answer);
+  }
+
+  let lastPan = -Infinity, panning = false, panNote = '';
+  async function pan(cmd) {
+    if (panning || performance.now() - lastPan < 250) return;
+    panning = true;
+    lastPan = performance.now();
+    const answer = await post({ cmd }, 5000); // short, so a lost answer doesn't leave the arrows dead
+    panning = false;
+    // A working pan says nothing, so it only clears an earlier pan's error.
+    if (answer || note === panNote) say(answer);
+    panNote = answer;
+  }
+
+  let hintTimer, openedAt = -Infinity;
+  function fly() {
+    $('view').inert = false;
+    $('view').focus();
+    $('menu').hidden = true;
+    hint = 'Enter: menu';
+    show();
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { hint = ''; show(); }, 3000);
+  }
+  function openMenu() {
+    openedAt = performance.now();
+    $('menu').hidden = false;
+    $('menu').querySelector('button').focus();
+    $('view').inert = true;
+    hint = '';
+    show();
+  }
+
+  $('menu').onclick = ({ target }) => {
+    if (performance.now() - openedAt < 300) return; // one tap may arrive as keydown then click; don't let it press the menu it opened
+    if (target.id === 'fly') fly();
+    else if (target.dataset.cmd) run(target.dataset.cmd);
+  };
+  document.onkeydown = (e) => {
+    if (e.key === 'Enter' && e.repeat) return e.preventDefault(); // a held Enter must not press again
+    if (!$('menu').hidden) return;
+    if (e.key === 'Enter') { e.preventDefault(); openMenu(); }
+    else if (PAN[e.key]) { e.preventDefault(); pan(PAN[e.key]); }
+  };
+
+  let running = false;
+  async function frames() {
+    if (running) return;
+    running = true;
+    let after = 0, fails = 0; // frame numbers restart with the server, so never carry one over a pause or a failure
+    while (!document.hidden) {
+      try {
+        const r = await fetch('frame?after=' + after, { signal: AbortSignal.timeout(15000) }); // the server answers within 10 s
+        if (!r.ok) throw new Error(r.status);
+        if (r.status === 200) {
+          const old = $('pic').src, url = URL.createObjectURL(await r.blob());
+          await new Promise((done) => { $('pic').onload = $('pic').onerror = done; $('pic').src = url; });
+          URL.revokeObjectURL(old);
+          after = Number(r.headers.get('X-Frame'));
+        }
+        fails = 0;
+        if (offline) { offline = false; show(); }
+      } catch {
+        after = 0;
+        if (++fails >= 3 && !offline) { offline = true; show(); }
+        await sleep(2000);
+      }
+    }
+    running = false;
+  }
+  document.onvisibilitychange = frames;
+
+  $('menu').querySelector('button').focus();
+  frames();
+</script>
+</body>
+</html>

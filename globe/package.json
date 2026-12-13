@@ -1,0 +1,13 @@
+{
+  "name": "glasses-globe",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node check.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}
