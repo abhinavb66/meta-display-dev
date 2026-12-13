@@ -130,3 +130,11 @@ test('untrusted bodies of any shape return null', async () => {
     assert.equal(await run(b), null);
   assert.equal(g.calls.length, 0);
 });
+test('a refused cockpit exit is followed by enter', async () => {
+  const g = fake({ results: [{ ok: true }, { ok: false, error: 'Cockpit was already inactive' }, { ok: true }] });
+  const run = createCommands(g);
+  await run({ cmd: 'cockpit' });
+  assert.deepEqual(await run({ cmd: 'cockpit' }), { ok: false, text: 'Cockpit was already inactive' });
+  await run({ cmd: 'cockpit' });
+  assert.deepEqual(g.calls.map((c) => c[1].action), ['enter', 'exit', 'enter']);
+});

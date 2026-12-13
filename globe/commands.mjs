@@ -37,7 +37,8 @@ export function createCommands(globe) {
     cockpit: async () => {
       const entering = !inCockpit;
       const r = await act('control_cockpit', { action: entering ? 'enter' : 'exit' }, entering ? 'Cockpit' : 'Outside view');
-      if (r.ok) inCockpit = entering;
+      // After any exit attempt the next press enters: a refused exit means it was already off.
+      if (r.ok || !entering) inCockpit = entering;
       return r;
     },
     look: async () => {
