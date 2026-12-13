@@ -35,11 +35,14 @@ test('a drag that fails becomes text', async () => {
   assert.deepEqual(await createCommands(g)({ cmd: 'left' }), { ok: false, text: 'The globe did not respond' });
 });
 test('far out tilt only straightens the view', async () => {
-  const down = fake({ camera: { lat: 0, lon: 0, alt: 18e6, pitch: -90 } }), oblique = fake({ camera: { lat: 0, lon: 0, alt: 18e6, pitch: -35 } });
+  const down = fake({ camera: { lat: 0, lon: 0, alt: 18e6, pitch: -89 } });
   assert.deepEqual(await createCommands(down)({ cmd: 'tilt' }), { ok: false, text: 'Zoom in to tilt' });
   assert.deepEqual(down.calls, []);
-  await createCommands(oblique)({ cmd: 'tilt' });
-  assert.deepEqual(oblique.calls, [['move_camera', { motion: 'tilt', pitchDeg: -89 }]]);
+  for (const pitch of [-35, -63.6]) {
+    const oblique = fake({ camera: { lat: 0, lon: 0, alt: 5.4e6, pitch } });
+    await createCommands(oblique)({ cmd: 'tilt' });
+    assert.deepEqual(oblique.calls, [['move_camera', { motion: 'tilt', pitchDeg: -89 }]]);
+  }
 });
 test('zoom maps to adjust_camera_zoom', async () => {
   const g = fake();

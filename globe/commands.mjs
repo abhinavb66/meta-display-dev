@@ -27,9 +27,9 @@ export function createCommands(globe) {
     },
     tilt: async () => {
       const c = await globe.camera();
-      const straightDown = c?.pitch < -60;
-      if (straightDown && c.alt > FAR_OUT_M) return { ok: false, text: 'Zoom in to tilt' };
-      return act('move_camera', { motion: 'tilt', pitchDeg: straightDown ? -35 : -89 });
+      const farOut = c?.alt > FAR_OUT_M;
+      if (farOut && c.pitch < -85) return { ok: false, text: 'Zoom in to tilt' };
+      return act('move_camera', { motion: 'tilt', pitchDeg: !farOut && c?.pitch < -60 ? -35 : -89 });
     },
     world: async () => {
       const stopped = await act('stop_tracking', {});
