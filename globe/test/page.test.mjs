@@ -88,6 +88,23 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
     assert.deepEqual(sent.at(-1), { cmd: 'up' });
   });
 
+  test('presses while a pan is unanswered send nothing', async (t) => {
+    const waiting = [];
+    const { page, sent, press } = await open(t, { routes: { '**/do': (route) => { waiting.push(route); } } });
+    await press('Fly');
+    await page.keyboard.press('ArrowLeft');
+    for (let i = 0; i < 3; i++) { await sleep(300); await page.keyboard.press('ArrowRight'); }
+    assert.deepEqual(sent, [{ cmd: 'left' }]);
+    const answered = page.waitForResponse('**/do');
+    await waiting[0].fulfill({ json: { ok: true, text: '' } });
+    await (await answered).finished();
+    await sleep(100); // let the page read the answer
+    const request = page.waitForRequest('**/do');
+    await page.keyboard.press('ArrowUp');
+    await request;
+    assert.deepEqual(sent, [{ cmd: 'left' }, { cmd: 'up' }]);
+  });
+
   test('Enter in fly mode opens the menu and sends nothing', async (t) => {
     const { page, sent, press, focused } = await open(t);
     await press('Fly');

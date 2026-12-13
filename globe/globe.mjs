@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 
 export async function startGlobe({ url, headless = true, onExit }) {
@@ -27,6 +28,7 @@ export async function startGlobe({ url, headless = true, onExit }) {
 
     let latest = null;
     const waiters = new Set();
+    let lastDrag = Promise.resolve();
     const cdp = await page.context().newCDPSession(page);
     cdp.on('Page.screencastFrame', ({ data, sessionId }) => {
       cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
@@ -58,6 +60,23 @@ export async function startGlobe({ url, headless = true, onExit }) {
         async ([n, a]) => JSON.parse(JSON.stringify(await window.__gevVoiceCommands.runner(n, a) ?? null)),
         [name, args],
       ),
+      // Drags the picture by (dx, dy) pixels, one drag at a time.
+      drag(dx, dy) {
+        const drag = lastDrag.then(async () => {
+          // Centred on the picture: starting at its centre drifts towards a pole on every sideways drag.
+          const at = (f) => page.mouse.move(300 + dx * f, 300 + dy * f);
+          await at(-0.5);
+          try {
+            await page.mouse.down();
+            // Over 0.4 s in all, or the globe keeps spinning after the release.
+            for (let i = 1; i <= 10; i++) { await at(i / 10 - 0.5); await sleep(45); }
+          } finally {
+            await page.mouse.up();
+          }
+        });
+        lastDrag = drag.catch(() => {});
+        return drag;
+      },
       isEnabled: (id) => page.evaluate((i) => window.__godsEyeView.dataManager.isEnabled(i), id),
       async camera() {
         const c = await page.evaluate(() => window.__godsEyeView.styleManager.getCameraState());

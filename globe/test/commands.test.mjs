@@ -8,6 +8,8 @@ function fake({ results = [], enabled = [], camera = null } = {}) {
     call: async (name, args) => { g.calls.push([name, args]); return results.length ? results.shift() : { ok: true }; },
     isEnabled: async (id) => enabled.includes(id),
     camera: async () => camera,
+    drags: [],
+    drag: async (dx, dy) => { g.drags.push([dx, dy]); },
   };
   return g;
 }
@@ -15,6 +17,29 @@ function fake({ results = [], enabled = [], camera = null } = {}) {
 test('pan maps to one move_camera call', async () => {
   const g = fake(); await createCommands(g)({ cmd: 'left' });
   assert.deepEqual(g.calls, [['move_camera', { motion: 'pan', direction: 'left', mode: 'once' }]]);
+});
+test('close to the ground a pan still uses move_camera', async () => {
+  const g = fake({ camera: { lat: 0, lon: 0, alt: 10000, pitch: -89 } });
+  await createCommands(g)({ cmd: 'up' });
+  assert.deepEqual(g.calls, [['move_camera', { motion: 'pan', direction: 'up', mode: 'once' }]]);
+  assert.deepEqual(g.drags, []);
+});
+test('far out a pan drags the globe the opposite way', async () => {
+  const g = fake({ camera: { lat: 0, lon: 0, alt: 18e6, pitch: -90 } }), run = createCommands(g);
+  for (const cmd of ['left', 'right', 'up', 'down']) assert.deepEqual(await run({ cmd }), { ok: true, text: '' });
+  assert.deepEqual(g.drags.map((d) => d.map(Math.sign)), [[1, 0], [-1, 0], [0, 1], [0, -1]]);
+  assert.deepEqual(g.calls, []);
+});
+test('a drag that fails becomes text', async () => {
+  const g = fake({ camera: { lat: 0, lon: 0, alt: 18e6, pitch: -90 } }); g.drag = async () => { throw new Error('x'); };
+  assert.deepEqual(await createCommands(g)({ cmd: 'left' }), { ok: false, text: 'The globe did not respond' });
+});
+test('far out tilt only straightens the view', async () => {
+  const down = fake({ camera: { lat: 0, lon: 0, alt: 18e6, pitch: -90 } }), oblique = fake({ camera: { lat: 0, lon: 0, alt: 18e6, pitch: -35 } });
+  assert.deepEqual(await createCommands(down)({ cmd: 'tilt' }), { ok: false, text: 'Zoom in to tilt' });
+  assert.deepEqual(down.calls, []);
+  await createCommands(oblique)({ cmd: 'tilt' });
+  assert.deepEqual(oblique.calls, [['move_camera', { motion: 'tilt', pitchDeg: -89 }]]);
 });
 test('zoom maps to adjust_camera_zoom', async () => {
   const g = fake();

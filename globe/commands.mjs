@@ -1,4 +1,8 @@
-const PAN = ['left', 'right', 'up', 'down'];
+// Pixels to drag for each pan: a quarter of the globe's width in World view, opposite to where the view goes.
+const DRAG = { left: [70, 0], right: [-70, 0], up: [0, 70], down: [0, -70] };
+const PAN = Object.keys(DRAG);
+// Above this height GEV's own pan slides past the Earth and an oblique view misses it.
+const FAR_OUT_M = 2_500_000;
 const LAYERS = { flights: 'Planes', military: 'Military', satellites: 'Satellites', earthquakes: 'Quakes' };
 const LOOKS = [['surveillance', 'Night vision'], ['thermal', 'Thermal'], ['noir', 'Noir'], ['normal', 'Normal']];
 const COMMANDS = new Set([...PAN, 'in', 'out', 'tilt', 'world', 'nearest', 'cockpit', 'look', 'what', 'go', ...Object.keys(LAYERS)]);
@@ -16,9 +20,16 @@ export function createCommands(globe) {
   }
 
   const handlers = {
+    pan: async ({ cmd }) => {
+      if (!((await globe.camera())?.alt > FAR_OUT_M)) return act('move_camera', { motion: 'pan', direction: cmd, mode: 'once' });
+      await globe.drag(...DRAG[cmd]);
+      return { ok: true, text: '' };
+    },
     tilt: async () => {
-      const pitch = (await globe.camera())?.pitch;
-      return act('move_camera', { motion: 'tilt', pitchDeg: pitch < -60 ? -35 : -89 });
+      const c = await globe.camera();
+      const straightDown = c?.pitch < -60;
+      if (straightDown && c.alt > FAR_OUT_M) return { ok: false, text: 'Zoom in to tilt' };
+      return act('move_camera', { motion: 'tilt', pitchDeg: straightDown ? -35 : -89 });
     },
     world: async () => {
       const stopped = await act('stop_tracking', {});
@@ -59,7 +70,7 @@ export function createCommands(globe) {
     if (cmd === 'nearest' && !(lat === undefined && lon === undefined) && !(inRange(lat, 90) && inRange(lon, 180))) return null;
     try {
       const handler = handlers[cmd]
-        ?? (PAN.includes(cmd) ? () => act('move_camera', { motion: 'pan', direction: cmd, mode: 'once' })
+        ?? (PAN.includes(cmd) ? handlers.pan
           : cmd === 'in' || cmd === 'out' ? () => act('adjust_camera_zoom', { direction: cmd, amount: 'medium' })
           : async () => {
             const on = !(await globe.isEnabled(cmd));
