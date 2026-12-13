@@ -13,6 +13,11 @@ const CHECKS = [
   ['select_nearest_aircraft', { layerId: 'flights', locationId: 'sf' }],
   ['control_cockpit', { action: 'enter' }],
   ['control_cockpit', { action: 'exit' }],
+  // The three calls behind "Nearest plane" when no plane is within about 25 km.
+  ['select_nearest_aircraft', { layerId: 'flights', latitude: 51.48, longitude: 0 }],
+  ['analyst_query', { layers: ['flights'], scope: { kind: 'radius', center: { lat: 51.48, lon: 0 }, km: 400 },
+    filters: [{ field: 'onGround', op: 'eq', value: false }], sortBy: 'distance', sortDir: 'asc', limit: 1 }],
+  ['track_entity', (r) => ({ layerId: 'flights', query: r?.items?.[0]?.icao24 ?? 'no plane found' })],
   ['set_layer_visibility', { layerId: 'satellites', enabled: true }],
   ['get_entity_context', { scope: 'auto', limit: 1 }],
   ['stop_tracking', {}],
@@ -24,11 +29,13 @@ console.log('renderer:', globe.renderer);
 let failed = /SwiftShader/i.test(globe.renderer);
 let last = null;
 let fps = null;
-for (const [i, [name, args]] of CHECKS.entries()) {
-  const r = await globe.call(name, args);
+let r;
+for (const [i, [name, a]] of CHECKS.entries()) {
+  const args = typeof a === 'function' ? a(r) : a; // some arguments come from the previous answer
+  r = await globe.call(name, args);
   console.log(`${name} ${JSON.stringify(args)} -> ok=${r?.ok} error=${r?.error ?? ''}`);
   console.log('  ', JSON.stringify(r));
-  if (!r?.ok) failed = true;
+  if (!r?.ok && r?.stage !== 'nearest') failed = true; // the next calls cover a 'nearest' refusal
   if (i === 1) { // frames over the 5 s after the first pan
     const end = Date.now() + 5000;
     let n = (await globe.frame(0)).n;

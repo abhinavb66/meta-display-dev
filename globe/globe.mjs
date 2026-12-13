@@ -13,6 +13,7 @@ export async function startGlobe({ url, headless = true, onExit }) {
   try {
     const page = await browser.newPage({ viewport: { width: 600, height: 600 }, deviceScaleFactor: 1 });
     page.on('crash', () => exit('page crashed'));
+    await page.exposeFunction('__globeLost', () => exit('3D graphics were lost'));
     await page.goto(`${url}/?embed=1`);
     await page.waitForFunction(
       () => window.__gevVoiceCommands?.runner && window.__godsEyeView,
@@ -25,6 +26,9 @@ export async function startGlobe({ url, headless = true, onExit }) {
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
     });
+
+    // Only the globe's own canvas: GEV loses the 3D graphics of its throwaway canvases on purpose.
+    await page.evaluate(() => window.__godsEyeView.viewer.canvas.addEventListener('webglcontextlost', () => window.__globeLost()));
 
     let latest = null;
     const waiters = new Set();

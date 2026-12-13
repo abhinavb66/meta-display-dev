@@ -1,5 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { once } from 'node:events';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,6 +40,13 @@ test('rejects bad tokens', async () => {
     assert.equal(await r.text(), '');
   }
   assert.equal((await fetch(`${base}/wrong/do`, { method: 'POST', body: '{"cmd":"in"}' })).status, 404);
+});
+
+test('a URL that cannot be parsed is 404', async () => {
+  // A raw request, because fetch normalises the path.
+  const [res] = await once(http.get({ port: server.address().port, host: '127.0.0.1', path: '//' }), 'response');
+  res.resume();
+  assert.equal(res.statusCode, 404);
 });
 
 test('redirects token without slash', async () => {

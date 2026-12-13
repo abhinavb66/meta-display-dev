@@ -68,6 +68,30 @@ test('nearest leaves out parts GEV returns as null', async () => {
   const g = fake({ results: [{ ok: true, aircraft: { callsign: 'UAL123', altitudeM: null, distanceKm: 3 } }] });
   assert.equal((await createCommands(g)({ cmd: 'nearest', lat: 1, lon: 2 })).text, 'UAL123 · 3 km');
 });
+const farAway = { ok: false, stage: 'nearest', error: 'no airborne aircraft is loaded' };
+test('nearest looks up to 400 km away when GEV finds no plane close by', async () => {
+  const g = fake({ results: [{ ok: true }, farAway, { ok: true, items: [{ icao24: '3c542a', callsign: 'BCS8KH', altitudeM: 10355.58, distanceKm: 43.6 }] },
+    { ok: true, label: 'BCS8KH' }] }), run = createCommands(g);
+  await run({ cmd: 'cockpit' });
+  assert.deepEqual(await run({ cmd: 'nearest', lat: 51.48, lon: 0 }), { ok: true, text: 'BCS8KH · 33,975 ft · 44 km' });
+  assert.deepEqual(g.calls.slice(2), [
+    ['analyst_query', { layers: ['flights'], scope: { kind: 'radius', center: { lat: 51.48, lon: 0 }, km: 400 },
+      filters: [{ field: 'onGround', op: 'eq', value: false }], sortBy: 'distance', sortDir: 'asc', limit: 1 }],
+    ['track_entity', { layerId: 'flights', query: '3c542a' }],
+  ]);
+  await run({ cmd: 'cockpit' });
+  assert.equal(g.calls.at(-1)[1].action, 'enter');
+});
+test('nearest with no plane within 400 km says so', async () => {
+  const g = fake({ results: [farAway, { ok: true, count: 0, items: [] }] });
+  assert.deepEqual(await createCommands(g)({ cmd: 'nearest', lat: 1, lon: 2 }), { ok: false, text: 'No plane within 400 km' });
+  assert.equal(g.calls.length, 2);
+});
+test('nearest passes on a refusal at another stage', async () => {
+  const g = fake({ results: [{ ok: false, stage: 'refresh', error: 'The refresh did not complete' }] });
+  assert.deepEqual(await createCommands(g)({ cmd: 'nearest', lat: 1, lon: 2 }), { ok: false, text: 'The refresh did not complete' });
+  assert.equal(g.calls.length, 1);
+});
 test('nearest without a location uses the map centre', async () => {
   const g = fake({ camera: { lat: 10, lon: 20, pitch: -89 } });
   await createCommands(g)({ cmd: 'nearest' });
@@ -122,6 +146,20 @@ test('look cycles through four styles and back', async () => {
   for (let i = 0; i < 5; i++) texts.push((await run({ cmd: 'look' })).text);
   assert.deepEqual(texts, ['Night vision', 'Thermal', 'Noir', 'Normal', 'Night vision']);
   assert.deepEqual(g.calls.map((c) => c[1].style), ['surveillance', 'thermal', 'noir', 'normal', 'surveillance']);
+});
+test('two overlapping looks get two styles', async () => {
+  const g = fake(), run = createCommands(g);
+  const texts = (await Promise.all([run({ cmd: 'look' }), run({ cmd: 'look' })])).map((r) => r.text);
+  texts.push((await run({ cmd: 'look' })).text);
+  assert.deepEqual(texts, ['Night vision', 'Thermal', 'Noir']);
+});
+test('a refused or failed look does not skip a style', async () => {
+  const g = fake({ results: [{ ok: false, error: 'x' }] }), run = createCommands(g), { call } = g;
+  await run({ cmd: 'look' });
+  g.call = async () => { throw new Error('boom'); };
+  await run({ cmd: 'look' });
+  g.call = call;
+  assert.equal((await run({ cmd: 'look' })).text, 'Night vision');
 });
 test("what prefers the selected item's name and falls back to the nearest visible one", async () => {
   const run = (r) => createCommands(fake({ results: [r] }))({ cmd: 'what' });

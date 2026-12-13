@@ -10,12 +10,12 @@ const inRange = (v, max) => Number.isFinite(v) && Math.abs(v) <= max;
 
 export function createCommands(globe) {
   let inCockpit = false; // true after a successful enter
-  let look = 0;
+  let looks = 0;
 
   // Runs one GEV action; a refusal becomes its reason, success becomes `text`.
   async function act(name, args, text = '') {
     const r = await globe.call(name, args);
-    if (r?.ok !== true) return { ok: false, text: r?.error || "That didn't work" };
+    if (r?.ok !== true) return { ok: false, text: r?.error || "That didn't work", result: r };
     return { ok: true, text: typeof text === 'function' ? text(r) : text, result: r };
   }
 
@@ -38,12 +38,20 @@ export function createCommands(globe) {
     nearest: async (b) => {
       const at = b.lat === undefined ? await globe.camera() : { lat: b.lat, lon: b.lon };
       if (!at) return { ok: false, text: 'No location' };
-      return act('select_nearest_aircraft', { layerId: 'flights', latitude: at.lat, longitude: at.lon }, (r) => {
-        const a = r.aircraft ?? {};
-        return [a.callsign ?? r.label,
-          a.altitudeM != null && `${Math.round(a.altitudeM * 3.28084).toLocaleString('en-US')} ft`,
-          a.distanceKm != null && `${Math.round(a.distanceKm)} km`].filter(Boolean).join(' · ');
-      });
+      const describe = (a, label) => [a.callsign ?? label,
+        a.altitudeM != null && `${Math.round(a.altitudeM * 3.28084).toLocaleString('en-US')} ft`,
+        a.distanceKm != null && `${Math.round(a.distanceKm)} km`].filter(Boolean).join(' · ');
+      const near = await act('select_nearest_aircraft', { layerId: 'flights', latitude: at.lat, longitude: at.lon },
+        (r) => describe(r.aircraft ?? {}, r.label));
+      if (near.ok || near.result?.stage !== 'nearest') return near;
+      // GEV only looked about 25 km around, but it has loaded planes much farther out.
+      const found = await act('analyst_query', { layers: ['flights'],
+        scope: { kind: 'radius', center: { lat: at.lat, lon: at.lon }, km: 400 },
+        filters: [{ field: 'onGround', op: 'eq', value: false }], sortBy: 'distance', sortDir: 'asc', limit: 1 });
+      if (!found.ok) return found;
+      const plane = found.result.items?.[0];
+      if (!plane) return { ok: false, text: 'No plane within 400 km' };
+      return act('track_entity', { layerId: 'flights', query: plane.icao24 }, (r) => describe(plane, r.label));
     },
     cockpit: async () => {
       const entering = !inCockpit;
@@ -53,10 +61,14 @@ export function createCommands(globe) {
       return r;
     },
     look: async () => {
-      const [style, text] = LOOKS[look];
-      const r = await act('set_visual_style', { style }, text);
-      if (r.ok) look = (look + 1) % LOOKS.length;
-      return r;
+      const [style, text] = LOOKS[looks++ % LOOKS.length]; // counted before the call, so an overlapping press gets the next one
+      let r;
+      try {
+        r = await act('set_visual_style', { style }, text);
+        return r;
+      } finally {
+        if (!r?.ok) looks--;
+      }
     },
     what: () => act('get_entity_context', { scope: 'auto', limit: 1 },
       (r) => r.selected?.name || r.visible?.[0]?.name || 'Nothing here. Try zooming in.'),

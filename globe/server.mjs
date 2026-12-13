@@ -14,7 +14,8 @@ export function createServer({ token, globe, run, publicDir }) {
       res.end(body);
     };
     try {
-      const url = new URL(req.url, 'http://x');
+      const url = URL.parse(req.url, 'http://x');
+      if (!url) return send(404);
       const parts = url.pathname.split('/'); // ['', token, ...rest]
       if (parts[0] !== '' || !tokenMatches(token, parts[1])) return send(404);
       const route = parts.slice(2).join('/');

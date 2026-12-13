@@ -176,6 +176,25 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
     assert.deepEqual(sent, [{ cmd: 'nearest' }]);
   });
 
+  test('a newer command drops a nearest that still waits for its location', async (t) => {
+    const { page, sent, status, press } = await open(t, { prepare: (page) => page.addInitScript(() => {
+      Geolocation.prototype.getCurrentPosition = (resolve) => { window.found = () => resolve({ coords: { latitude: 1, longitude: 2 } }); };
+    }) });
+    const found = () => page.evaluate(async () => { window.found(); await new Promise((r) => setTimeout(r, 100)); });
+    await press('Nearest plane');
+    await press('World');
+    await status('world');
+    await found();
+    assert.deepEqual(sent, [{ cmd: 'world' }]);
+    // Fly mode and a pan are no reason to drop it.
+    await press('Nearest plane');
+    await press('Fly');
+    await page.keyboard.press('ArrowLeft');
+    await found();
+    await status('nearest');
+    assert.deepEqual(sent.slice(1), [{ cmd: 'left' }, { cmd: 'nearest', lat: 1, lon: 2 }]);
+  });
+
   test('three failed frames show Offline, keep the picture, and recover', async (t) => {
     let mode = 'up', failed = 0;
     const answer = (route, n) => route.fulfill({ body: jpeg, contentType: 'image/jpeg', headers: { 'X-Frame': String(n) } });

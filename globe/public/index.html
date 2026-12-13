@@ -83,7 +83,9 @@
     if (cmd === 'go' && !text) { say('Enter a place name'); $('place').focus(); return; }
     const mine = ++newest;
     say('Working…');
-    const answer = await post({ cmd, ...(cmd === 'go' && { text }), ...(cmd === 'nearest' && await locate()) });
+    const at = cmd === 'nearest' && await locate();
+    if (mine !== newest) return; // a newer command was pressed during the wait
+    const answer = await post({ cmd, ...(cmd === 'go' && { text }), ...at });
     if (mine === newest) say(answer);
   }
 
