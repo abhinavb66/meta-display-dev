@@ -115,19 +115,19 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
     assert.deepEqual(counts, [1, 1, 2]);
   });
 
-  test('presses while a pan is unanswered send nothing', async (t) => {
+  test('only one more pan goes out while one is unanswered', async (t) => {
     const waiting = [];
     const { page, sent, status, press } = await open(t, { routes: { '**/do': (route) => { waiting.push(route); } } });
     await press('Fly');
     await page.keyboard.press('ArrowLeft');
     for (let i = 0; i < 3; i++) { await sleep(300); await page.keyboard.press('ArrowRight'); }
-    assert.deepEqual(sent, [{ cmd: 'left' }]);
+    assert.deepEqual(sent, [{ cmd: 'left' }, { cmd: 'right' }]);
     await waiting[0].fulfill({ json: { ok: false, text: 'Blocked' } });
     await status('Blocked'); // the page has read the answer
     const request = page.waitForRequest('**/do');
     await page.keyboard.press('ArrowUp');
     await request;
-    assert.deepEqual(sent, [{ cmd: 'left' }, { cmd: 'up' }]);
+    assert.deepEqual(sent, [{ cmd: 'left' }, { cmd: 'right' }, { cmd: 'up' }]);
   });
 
   test('Enter in fly mode opens the menu and sends nothing', async (t) => {
@@ -207,7 +207,7 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
     await page.waitForFunction(() => document.getElementById('pic').naturalWidth === 600);
     const kept = await page.locator('#pic').getAttribute('src');
     await status('Offline');
-    assert.equal(failed, 3);
+    assert.equal(failed, 5); // the three under way fail as one, then two lone retries
     assert.equal(await page.locator('#pic').getAttribute('src'), kept);
     assert.equal(await page.evaluate(() => document.getElementById('pic').naturalWidth), 600);
     mode = 'restarted'; // the laptop is back and counts frames from 1 again
@@ -222,14 +222,38 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
     assert.equal(await page.locator('#status *').count(), 0);
   });
 
-  test('frame requests never overlap', async (t) => {
+  test('an older picture never replaces a newer one', async (t) => {
+    const waiting = new Map();
+    const answer = (route, n) => route.fulfill({ body: jpeg, contentType: 'image/jpeg', headers: { 'X-Frame': String(n) } });
+    const { page } = await open(t, { routes: { '**/frame?*': (route) => {
+      const after = Number(new URL(route.request().url()).searchParams.get('after'));
+      if (after === 0) return answer(route, 1);
+      waiting.set(after, route);
+    } } });
+    const asked = async (after) => { while (!waiting.has(after)) await sleep(10); return waiting.get(after); };
+    const [first, second] = [await asked(1), await asked(2), await asked(3)];
+    const src = () => page.locator('#pic').getAttribute('src');
+    const before = await src();
+    await answer(second, 3);
+    await page.waitForFunction((old) => document.getElementById('pic').src !== old, before);
+    const newer = await src();
+    await answer(first, 2);
+    await asked(5); // the page has handled the late answer
+    assert.equal(await src(), newer);
+  });
+
+  test('three frame requests are under way, each for a different picture', async (t) => {
     let n = 0, waiting = 0, most = 0;
-    const afters = [];
+    const afters = [], pending = new Set();
     const { page } = await open(t, { routes: { '**/frame?*': async (route) => {
-      afters.push(new URL(route.request().url()).searchParams.get('after'));
+      const after = new URL(route.request().url()).searchParams.get('after');
+      assert.ok(!pending.has(after), `two requests after ${after}`);
+      pending.add(after);
+      afters.push(after);
       most = Math.max(most, ++waiting);
       await sleep(30);
       waiting--;
+      pending.delete(after);
       await route.fulfill({ body: jpeg, contentType: 'image/jpeg', headers: { 'X-Frame': String(++n) } }).catch(() => {});
     } } });
     const setHidden = (hidden) => page.evaluate((h) => {
@@ -248,6 +272,6 @@ describe('glasses page', { skip: !pw && 'playwright-core is not installed' }, ()
     await setHidden(false);
     await more();
     assert.equal(afters[paused], '0'); // the server may have restarted while hidden
-    assert.equal(most, 1);
+    assert.equal(most, 3);
   });
 });

@@ -12,12 +12,10 @@ On this laptop:
 
 - The automated tests pass.
 - Every button was used on the real globe in a 600×600 Chrome.
-- About 10 to 18 pictures per second on an RTX 4070 while the picture moves.
+- About 12 to 29 pictures per second on an RTX 4070 while the picture moves.
+- A swipe usually starts moving the globe in under 0.1 s, plus the time the link takes.
 
-Not tried yet:
-
-- Anything on the glasses.
-- Tailscale Funnel.
+On the glasses, over Tailscale Funnel: it works, and swipes in fly mode move the globe. Speed has not been measured there.
 
 Answer these on the first run. Write the answers here. No URLs.
 
@@ -131,6 +129,7 @@ If window 2 says `Globe stopped: 3D graphics were lost`, or stops for another re
 ## Known limits
 
 - The laptop must stay awake.
+- Now and then a swipe starts about half a second late, while the graphics card wakes up.
 - The open menu covers the map credits. Fly mode shows them.
 - `Offline` can take up to about 50 seconds to appear when the link hangs.
 - Swiping `up` at the North Pole flips the picture.

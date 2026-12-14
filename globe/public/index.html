@@ -89,13 +89,14 @@
     if (mine === newest) say(answer);
   }
 
-  let lastPan = -Infinity, panning = false, panNote = '';
+  let lastPan = -Infinity, panning = 0, panNote = '';
   async function pan(cmd) {
-    if (panning || performance.now() - lastPan < 250) return;
-    panning = true;
+    // A second one may wait at the laptop, so the globe keeps moving. More would keep it moving after the swipes stop.
+    if (panning >= 2 || performance.now() - lastPan < 250) return;
+    panning++;
     lastPan = performance.now();
     const answer = await post({ cmd }, 5000); // short, so a lost answer doesn't leave the arrows dead
-    panning = false;
+    panning--;
     // A working pan says nothing, so it only clears an earlier pan's error.
     if (answer || note === panNote) say(answer);
     panNote = answer;
@@ -132,31 +133,50 @@
     else if (PAN[e.key]) { e.preventDefault(); pan(PAN[e.key]); }
   };
 
-  let running = false;
-  async function frames() {
-    if (running) return;
-    running = true;
-    let after = 0, fails = 0; // frame numbers restart with the server, so never carry one over a pause or a failure
+  // Several requests at once, or every picture would cost a full round trip.
+  const LANES = 3;
+  let lanes = 0, shown = 0, fails = 0;
+  let asked = new Set(); // what the requests under way asked for; a new Set after any failure
+  let drawn = [];
+  $('pic').onload = $('pic').onerror = () => { for (const done of drawn.splice(0)) done(); };
+
+  function restart() { asked = new Set(); shown = 0; } // frame numbers restart with the server
+
+  async function lane() {
+    lanes++;
     while (!document.hidden) {
+      const mine = asked;
+      let after = shown;
+      while (mine.has(after)) after++; // each request waits for a different picture
+      mine.add(after);
       try {
         const r = await fetch('frame?after=' + after, { signal: AbortSignal.timeout(15000) }); // the server answers within 10 s
         if (!r.ok) throw new Error(r.status);
         if (r.status === 200) {
-          const old = $('pic').src, url = URL.createObjectURL(await r.blob());
-          await new Promise((done) => { $('pic').onload = $('pic').onerror = done; $('pic').src = url; });
-          URL.revokeObjectURL(old);
-          after = Number(r.headers.get('X-Frame'));
+          const blob = await r.blob(), n = Number(r.headers.get('X-Frame'));
+          if (mine === asked && n > shown) { // answers can arrive out of order
+            shown = n;
+            const old = $('pic').src;
+            await new Promise((done) => { drawn.push(done); $('pic').src = URL.createObjectURL(blob); });
+            URL.revokeObjectURL(old);
+          }
         }
+        mine.delete(after);
         fails = 0;
         if (offline) { offline = false; show(); }
+        while (!document.hidden && lanes < LANES) lane();
       } catch {
-        after = 0;
-        if (++fails >= 3 && !offline) { offline = true; show(); }
+        if (mine === asked) { // requests that fail together count once
+          restart();
+          if (++fails >= 3 && !offline) { offline = true; show(); }
+        }
+        if (lanes > 1) break; // one is enough to find out when the laptop is back
         await sleep(2000);
       }
     }
-    running = false;
+    lanes--;
   }
+  function frames() { if (!document.hidden && !lanes) { restart(); lane(); } }
   document.onvisibilitychange = frames;
 
   $('menu').querySelector('button').focus();
